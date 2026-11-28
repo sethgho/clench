@@ -108,6 +108,8 @@ scripts/apple-archive.sh macos
 scripts/apple-archive.sh ios --no-upload  # archive and export locally instead
 ```
 
+The script stops early when the xcframework lacks the platform's slice
+(`bun run apple:test` leaves a macOS-only one; rerun `bun run apple:xcframework`).
 Output goes to `apps/apple/build/<ios|macos>/` (gitignored): the
 `Clench.xcarchive`, the export, and an `ExportOptions.plist` the script
 writes at run time from the team in `Local.xcconfig`

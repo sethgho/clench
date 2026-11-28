@@ -46,10 +46,21 @@ team=$(sed -n 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*\([A-Za-z
     echo "apple-archive: DEVELOPMENT_TEAM is empty in Local.xcconfig." >&2
     exit 1
 }
-[ -d "$apple/ClenchKit/Artifacts/ClenchCore.xcframework" ] || {
+xcframework="$apple/ClenchKit/Artifacts/ClenchCore.xcframework"
+[ -d "$xcframework" ] || {
     echo "apple-archive: engine not built. Run: bun run apple:xcframework" >&2
     exit 1
 }
+# `bun run apple:test` leaves a macOS-only xcframework; archiving iOS with it
+# fails late in the link. Check for the device slice up front.
+case "$platform" in
+    ios) slice=ios-arm64 ;;
+    macos) slice=macos-arm64 ;;
+esac
+if ! plutil -convert xml1 -o - "$xcframework/Info.plist" | grep -q "<string>$slice</string>"; then
+    echo "apple-archive: $xcframework has no $slice slice. Run: bun run apple:xcframework" >&2
+    exit 1
+fi
 
 build_number="${CLENCH_BUILD_NUMBER:-$("$root/scripts/apple-build-number.sh")}"
 commit=$(git -C "$root" rev-parse --short HEAD)
