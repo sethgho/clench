@@ -77,6 +77,8 @@ function assert(condition: unknown, message: string): asserts condition {
 async function shot(page: Page, name: string): Promise<void> {
   if (!shots) return
   mkdirSync(shots, { recursive: true })
+  // Let fades settle (chrome comes back 450 ms after a pause).
+  await page.waitForTimeout(500)
   await page.screenshot({ path: join(shots, `${name}.png`) })
 }
 

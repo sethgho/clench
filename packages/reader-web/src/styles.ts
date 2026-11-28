@@ -282,6 +282,6 @@ export const READER_CSS = `
   .clench-reader .cr-map-current { transition: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .clench-reader { transition: background-color 300ms ease-out, color 300ms ease-out; }
+  .clench-reader[data-crossfade] { transition: background-color 300ms ease-out, color 300ms ease-out; }
 }
 `

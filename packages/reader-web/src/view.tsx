@@ -130,10 +130,21 @@ export function ReaderView(props: ViewProps) {
       }
     }),
   )
+  // A theme change crossfades (300 ms); changing screens does not.
+  let shownPalette = root.style.getPropertyValue("--cr-bg")
+  let fadeTimer: ReturnType<typeof setTimeout> | undefined
   createEffect(() => {
     const prefs = props.prefs()
-    applyPalette(root, paletteFor(prefs, systemDark()), isDark(prefs, systemDark()))
+    const p = paletteFor(prefs, systemDark())
+    if (shownPalette && shownPalette !== p.bg) {
+      root.dataset.crossfade = ""
+      clearTimeout(fadeTimer)
+      fadeTimer = setTimeout(() => delete root.dataset.crossfade, 320)
+    }
+    shownPalette = p.bg
+    applyPalette(root, p, isDark(prefs, systemDark()))
   })
+  onCleanup(() => clearTimeout(fadeTimer))
 
   // Gestures: one machine for the pointer, one for the space bar.
   const gesture = new ReadingGesture({ touch: props.prefs().touch })

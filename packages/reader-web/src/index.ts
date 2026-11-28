@@ -97,6 +97,7 @@ export function mount(element: HTMLElement, doc: ClenchDocument, options: MountO
   root.setAttribute("aria-label", `clench reader: ${doc.title || "Untitled"}`)
   root.setAttribute("aria-roledescription", "speed reader")
   root.dataset.backdrop = options.backdrop ?? "solid"
+  root.dataset.view = controller.state.view
   // Colour the root before it is attached, so it does not crossfade from the default theme.
   const systemDark = ownerDocument.defaultView?.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false
   applyPalette(root, paletteFor(prefs(), systemDark), isDark(prefs(), systemDark))
