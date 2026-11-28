@@ -1,4 +1,5 @@
 import { detectTextType, fetchBytes, isUrl, typeForFile, typeForUrl, type Loaded } from "@clench/host"
+import { DEFAULT_PREFERENCES, parsePreferences, type Preferences } from "@clench/reader-web/preferences"
 
 /** What the page was opened with: a deep link, a share, or nothing. */
 export type Launch =
@@ -87,24 +88,14 @@ export interface StorageLike {
   setItem(key: string, value: string): void
 }
 
-export type ThemeChoice = "auto" | "light" | "dark"
-
-export interface Preferences {
-  wpm: number
-  theme: ThemeChoice
-}
-
-export const DEFAULT_PREFERENCES: Preferences = { wpm: 300, theme: "auto" }
+export { DEFAULT_PREFERENCES, type Preferences }
 const KEY = "clench.preferences"
 
+/** The saved preferences, or the defaults when storage is missing, blocked or holds junk. Reads the earlier `{ wpm, theme }` too. */
 export function loadPreferences(storage: () => StorageLike | undefined): Preferences {
   try {
     const raw = storage()?.getItem(KEY)
-    if (!raw) return { ...DEFAULT_PREFERENCES }
-    const parsed = JSON.parse(raw) as Partial<Preferences>
-    const wpm = Number.isFinite(parsed.wpm) && parsed.wpm! >= 50 && parsed.wpm! <= 2000 ? Math.round(parsed.wpm!) : DEFAULT_PREFERENCES.wpm
-    const theme = parsed.theme === "light" || parsed.theme === "dark" ? parsed.theme : "auto"
-    return { wpm, theme }
+    return raw ? parsePreferences(JSON.parse(raw)) : { ...DEFAULT_PREFERENCES }
   } catch {
     return { ...DEFAULT_PREFERENCES }
   }

@@ -96,12 +96,19 @@ describe("preferences", () => {
 
   test("round-trip and fall back to defaults on junk", () => {
     const store = memory()
-    savePreferences(() => store, { wpm: 425, theme: "dark" })
-    expect(loadPreferences(() => store)).toEqual({ wpm: 425, theme: "dark" })
+    const prefs = { ...DEFAULT_PREFERENCES, theme: "sage" as const, appearance: "dark" as const, defaultWpm: 425, tapeSide: "right" as const }
+    savePreferences(() => store, prefs)
+    expect(loadPreferences(() => store)).toEqual(prefs)
     store.data.set("clench.preferences", "{not json")
     expect(loadPreferences(() => store)).toEqual(DEFAULT_PREFERENCES)
-    store.data.set("clench.preferences", JSON.stringify({ wpm: -3, theme: "neon" }))
+    store.data.set("clench.preferences", JSON.stringify({ wpm: "fast", theme: "neon" }))
     expect(loadPreferences(() => store)).toEqual(DEFAULT_PREFERENCES)
+  })
+
+  test("the earlier { wpm, theme } keeps its speed and light or dark choice", () => {
+    const store = memory()
+    store.data.set("clench.preferences", JSON.stringify({ wpm: 425, theme: "dark" }))
+    expect(loadPreferences(() => store)).toEqual({ ...DEFAULT_PREFERENCES, defaultWpm: 425, appearance: "dark" })
   })
 
   test("storage that throws or is missing is harmless", () => {

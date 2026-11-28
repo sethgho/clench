@@ -1,12 +1,23 @@
 /** @jsxImportSource solid-js */
 import { ExtractError, extractWith, isEngineCrash, LoadError, messageOf, type Loaded } from "@clench/host"
 import type { Document } from "@clench/host/engine-types"
-import { engineVersion, extract, loadEngine, mount, type ReaderHandle } from "@clench/reader-web"
-import { createSignal, onCleanup, onMount, Show } from "solid-js"
+import {
+  applyPalette,
+  engineVersion,
+  extract,
+  injectStyles,
+  isDark,
+  loadEngine,
+  mount,
+  paletteFor,
+  SettingsPanel,
+  type ReaderHandle,
+} from "@clench/reader-web"
+import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js"
 import { render } from "solid-js/web"
 import wasmUrl from "../../../crates/clench-wasm/pkg/clench_bg.wasm?url"
 import "./app.css"
-import { fromFile, fromText, fromUrl, loadPreferences, parseLaunch, savePreferences, type Preferences, type ThemeChoice } from "./sources"
+import { fromFile, fromText, fromUrl, loadPreferences, parseLaunch, savePreferences, type Preferences } from "./sources"
 
 const storage = () => {
   try {
@@ -16,42 +27,95 @@ const storage = () => {
   }
 }
 
-const THEME_LABEL: Record<ThemeChoice, string> = { auto: "Theme: system", light: "Theme: light", dark: "Theme: dark" }
-const NEXT_THEME: Record<ThemeChoice, ThemeChoice> = { auto: "light", light: "dark", dark: "auto" }
+const darkQuery = window.matchMedia?.("(prefers-color-scheme: dark)")
 
-function applyTheme(theme: ThemeChoice): void {
-  if (theme === "auto") document.documentElement.removeAttribute("data-theme")
-  else document.documentElement.setAttribute("data-theme", theme)
+/** Colours the page itself (the input screen) with the chosen theme. */
+function applyPageTheme(prefs: Preferences, systemDark: boolean): void {
+  const root = document.documentElement
+  const p = paletteFor(prefs, systemDark)
+  applyPalette(root, p, isDark(prefs, systemDark))
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", p.bg)
+}
+
+function Wordmark() {
+  return (
+    <span class="cr-wordmark" aria-hidden="true">
+      cl<span class="cr-e">e</span>nch
+    </span>
+  )
+}
+
+/** The settings sheet over the input screen: focus moves in, Esc or Done closes, focus returns. */
+function SettingsDialog(props: { prefs: () => Preferences; onChange: (p: Preferences) => void; onClose: () => void }) {
+  let dialog!: HTMLDivElement
+  onMount(() => queueMicrotask(() => dialog.querySelector<HTMLElement>("h2")?.focus()))
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault()
+      props.onClose()
+      return
+    }
+    if (e.key !== "Tab") return
+    const items = Array.from(dialog.querySelectorAll<HTMLElement>("button"))
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (!first || !last) return
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
+  return (
+    <div
+      class="sheet-backdrop"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) props.onClose()
+      }}
+    >
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="page-settings-h" ref={dialog} onKeyDown={onKeyDown}>
+        <SettingsPanel prefs={props.prefs} onChange={props.onChange} onDone={props.onClose} idPrefix="page" />
+      </div>
+    </div>
+  )
 }
 
 function App() {
   const [prefs, setPrefs] = createSignal<Preferences>(loadPreferences(storage))
+  const [systemDark, setSystemDark] = createSignal(darkQuery?.matches ?? false)
   const [ready, setReady] = createSignal(false)
   const [busy, setBusy] = createSignal<string | undefined>()
   const [error, setError] = createSignal<string | undefined>()
   const [reading, setReading] = createSignal(false)
   const [dragging, setDragging] = createSignal(false)
   const [crashed, setCrashed] = createSignal(false)
+  const [settingsOpen, setSettingsOpen] = createSignal(false)
   let readerHost!: HTMLDivElement
   let pasteBox!: HTMLTextAreaElement
   let typeSelect!: HTMLSelectElement
   let urlBox!: HTMLInputElement
   let fileInput!: HTMLInputElement
+  let settingsButton!: HTMLButtonElement
   let reader: ReaderHandle | undefined
   let returnFocus: HTMLElement | undefined
+
+  const onScheme = (e: MediaQueryListEvent) => setSystemDark(e.matches)
+  darkQuery?.addEventListener?.("change", onScheme)
+  onCleanup(() => darkQuery?.removeEventListener?.("change", onScheme))
+  createEffect(() => applyPageTheme(prefs(), systemDark()))
 
   const update = (next: Partial<Preferences>) => {
     const merged = { ...prefs(), ...next }
     setPrefs(merged)
     savePreferences(storage, merged)
+    return merged
   }
-  applyTheme(prefs().theme)
 
-  const cycleTheme = () => {
-    const theme = NEXT_THEME[prefs().theme]
-    update({ theme })
-    applyTheme(theme)
-    reader?.setTheme(theme)
+  const closeSettings = () => {
+    setSettingsOpen(false)
+    settingsButton?.focus()
   }
 
   const close = () => {
@@ -82,10 +146,10 @@ function App() {
     setReading(true)
     try {
       reader = mount(readerHost, doc, {
-        wpm: prefs().wpm,
-        theme: prefs().theme,
+        preferences: prefs(),
+        onPreferencesChange: (next) => update(next),
         onClose: close,
-        onWpmChange: (wpm) => update({ wpm }),
+        onWpmChange: (defaultWpm) => reader?.setPreferences(update({ defaultWpm })),
       })
     } catch (e) {
       if (isEngineCrash(e)) setCrashed(true)
@@ -198,15 +262,20 @@ function App() {
     <>
       <main class="shell" hidden={reading()} aria-hidden={reading() ? "true" : undefined}>
         <header class="masthead">
-          <img src={`${import.meta.env.BASE_URL}icons/logo-480.png`} width="240" height="160" alt="" class="logo" />
-          <div>
-            <h1>clench</h1>
-            <p class="tagline">Read the post yourself, one word at a time.</p>
-          </div>
-          <button type="button" class="theme" onClick={cycleTheme} aria-label={`${THEME_LABEL[prefs().theme]}. Change theme`}>
-            {THEME_LABEL[prefs().theme]}
+          <h1>
+            <Wordmark />
+            <span class="visually-hidden">clench</span>
+          </h1>
+          <button type="button" class="ghost" ref={settingsButton} onClick={() => setSettingsOpen(true)}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M3 6h7M14 6h3M3 14h3M10 14h7" />
+              <circle cx="12" cy="6" r="2" />
+              <circle cx="8" cy="14" r="2" />
+            </svg>
+            Settings
           </button>
         </header>
+        <p class="lede">Read the post yourself, one word at a time.</p>
 
         <Show when={error()}>
           <p class="error" role="alert">
@@ -220,7 +289,7 @@ function App() {
         <section aria-labelledby="paste-h" class="panel">
           <h2 id="paste-h">Paste</h2>
           <label for="paste">Text, HTML or Markdown</label>
-          <textarea id="paste" ref={pasteBox} rows="8" spellcheck={false} placeholder="Paste an article here" />
+          <textarea id="paste" ref={pasteBox} rows="7" spellcheck={false} placeholder="Paste an article here" />
           <div class="row">
             <label for="type" class="inline">
               Read as
@@ -287,13 +356,16 @@ function App() {
             Everything runs in your browser: nothing you read is sent anywhere, and there is no AI. The text is the author's, never
             rewritten.
           </p>
-          <p>
+          <p class="mono">
             <a href="https://github.com/sethgho/clench">Source on GitHub</a> · v{__CLENCH_VERSION__} · {__CLENCH_COMMIT__} · engine{" "}
             {ready() ? engineVersion() : "…"}
           </p>
         </footer>
       </main>
       <div class="reader-host" ref={readerHost} hidden={!reading()} />
+      <Show when={settingsOpen() && !reading()}>
+        <SettingsDialog prefs={prefs} onChange={(next) => update(next)} onClose={closeSettings} />
+      </Show>
       <Show when={dragging()}>
         <div class="drop-overlay" aria-hidden="true">
           Drop to read
@@ -303,7 +375,10 @@ function App() {
   )
 }
 
-render(() => <App />, document.getElementById("app")!)
+const app = document.getElementById("app")!
+injectStyles(app)
+applyPageTheme(loadPreferences(storage), darkQuery?.matches ?? false)
+render(() => <App />, app)
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {

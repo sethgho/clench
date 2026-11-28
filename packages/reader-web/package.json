@@ -6,7 +6,9 @@
   "type": "module",
   "license": "MIT",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./preferences": "./src/preferences.ts",
+    "./theme": "./src/theme.ts"
   },
   "dependencies": {
     "@clench/host": "workspace:*",

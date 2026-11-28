@@ -1,19 +1,25 @@
 import type { Clock } from "@clench/host"
 import type { Document as ClenchDocument, Settings } from "@clench/host/engine-types"
+import { createComponent, createSignal } from "solid-js"
 import { render } from "solid-js/web"
-import { createComponent } from "solid-js"
-import init, { Session } from "../../../crates/clench-wasm/pkg/clench.js"
+import init, { readingMs, Session } from "../../../crates/clench-wasm/pkg/clench.js"
 import { ReaderController, type ReaderSession } from "./controller"
-import { actionForKey } from "./input"
+import { installFonts } from "./fonts"
+import { DEFAULT_PREFERENCES, isDark, paletteFor, parsePreferences, type Preferences } from "./preferences"
+import { applyPalette } from "./theme"
 import { READER_CSS } from "./styles"
 import { ReaderView } from "./view"
 
-export { ReaderController, type ReaderSession, type ReaderState, type View } from "./controller"
-export { actionForGesture, actionForKey, classifyGesture, type Gesture } from "./input"
+export { KEY_WPM_STEP, ReaderController, type Overlay, type ReaderSession, type ReaderState, type View } from "./controller"
+export { DEFAULT_GESTURE_CONFIG, ReadingGesture, SpeedScale, type GestureConfig, type GestureEffect } from "./gesture"
+export { actionForKey, readerKey, type ReaderKey } from "./input"
+export { minutes, sectionsLabel, speedLine } from "./labels"
+export * from "./preferences"
+export { SettingsPanel, type SettingsProps } from "./settings"
 export { READER_CSS } from "./styles"
+export { FONT_CSS, installFonts } from "./fonts"
+export * from "./theme"
 export { extract, version as engineVersion } from "../../../crates/clench-wasm/pkg/clench.js"
-
-export type Theme = "auto" | "light" | "dark"
 
 /**
  * Loads the engine from `wasm` (a URL or the module's bytes). Must finish
@@ -24,15 +30,20 @@ export async function loadEngine(wasm: string | URL | BufferSource): Promise<voi
 }
 
 export interface MountOptions {
+  /** Speed to start at; `preferences.defaultWpm` otherwise. */
   wpm?: number
-  /** Engine settings beyond the speed; `wpm` above wins over `settings.wpm`. */
+  /** Engine settings beyond the speed; the speed above wins over `settings.wpm`. */
   settings?: Settings
-  theme?: Theme
-  /** Shows a close control and binds `q`; the host removes the reader. */
+  preferences?: Preferences
+  /** Called when the reader's settings sheet changes a preference; the host stores it. */
+  onPreferencesChange?: (prefs: Preferences) => void
+  /** Shows close controls and binds Esc and `q`; the host removes the reader. */
   onClose?: () => void
   onWpmChange?: (wpm: number) => void
   /** Focus the reader so keys work at once (default true). */
   autoFocus?: boolean
+  /** "page" lets the host page show through behind the capture card (the extension overlay). */
+  backdrop?: "solid" | "page"
   clock?: Clock
   /** Builds the session; the engine's `Session` by default. */
   createSession?: (doc: ClenchDocument, settings: Settings) => ReaderSession & { free?(): void }
@@ -40,17 +51,19 @@ export interface MountOptions {
 
 export interface ReaderHandle {
   readonly controller: ReaderController
-  setTheme(theme: Theme): void
+  readonly preferences: Preferences
+  setPreferences(prefs: Preferences): void
   /** Stops playback, removes the reader and frees its session. */
   destroy(): void
 }
 
 const STYLE_ID = "clench-reader-style"
 
-/** Adds the reader's stylesheet once to the document or shadow root holding `element`. */
-function injectStyles(element: HTMLElement): void {
-  const root = element.getRootNode()
+/** Adds the reader's stylesheet once to the document or shadow root holding `element`, and the fonts to its document. */
+export function injectStyles(element: HTMLElement): void {
   const owner = element.ownerDocument
+  installFonts(owner)
+  const root = element.getRootNode()
   const holder: HTMLElement | ShadowRoot = root instanceof ShadowRoot ? root : owner.head
   if (holder.querySelector(`#${STYLE_ID}`)) return
   const style = owner.createElement("style")
@@ -66,37 +79,29 @@ function injectStyles(element: HTMLElement): void {
  */
 export function mount(element: HTMLElement, doc: ClenchDocument, options: MountOptions = {}): ReaderHandle {
   injectStyles(element)
-  const settings: Settings = { ...options.settings, ...(options.wpm ? { wpm: options.wpm } : {}) }
+  const [prefs, setPrefs] = createSignal<Preferences>(parsePreferences(options.preferences ?? DEFAULT_PREFERENCES))
+  const wpm = options.wpm ?? options.settings?.wpm ?? prefs().defaultWpm
+  const settings: Settings = { ...options.settings, wpm }
   const session = options.createSession ? options.createSession(doc, settings) : new Session(doc, settings)
   const controller = new ReaderController(session, {
     clock: options.clock,
     onClose: options.onClose,
     onWpmChange: options.onWpmChange,
+    readingMs,
   })
   const ownerDocument = element.ownerDocument
   const root = ownerDocument.createElement("div")
   root.className = "clench-reader"
-  root.tabIndex = 0
+  root.tabIndex = -1
   root.setAttribute("role", "region")
   root.setAttribute("aria-label", `clench reader: ${doc.title || "Untitled"}`)
   root.setAttribute("aria-roledescription", "speed reader")
-  const setTheme = (theme: Theme) => {
-    if (theme === "auto") root.removeAttribute("data-theme")
-    else root.setAttribute("data-theme", theme)
-  }
-  setTheme(options.theme ?? "auto")
+  root.dataset.backdrop = options.backdrop ?? "solid"
+  // Colour the root before it is attached, so it does not crossfade from the default theme.
+  const systemDark = ownerDocument.defaultView?.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false
+  applyPalette(root, paletteFor(prefs(), systemDark), isDark(prefs(), systemDark))
   element.appendChild(root)
 
-  const onKey = (event: KeyboardEvent) => {
-    const target = event.target as HTMLElement | null
-    if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
-    const action = actionForKey(event)
-    if (!action) return
-    if (action.type === "quit" && !options.onClose) return
-    event.preventDefault()
-    controller.act(action)
-  }
-  root.addEventListener("keydown", onKey)
   const onVisibility = () => {
     if (ownerDocument.visibilityState === "hidden") controller.pause()
   }
@@ -110,24 +115,35 @@ export function mount(element: HTMLElement, doc: ClenchDocument, options: MountO
     lastView = state.view
     queueMicrotask(() => {
       const active = ownerDocument.activeElement
-      if (!active || active === ownerDocument.body || (!root.contains(active) && !active.isConnected)) root.focus({ preventScroll: true })
+      if (!active || active === ownerDocument.body || !active.isConnected || !root.contains(active)) {
+        const target = root.querySelector<HTMLElement>(".cr-surface") ?? root
+        target.focus({ preventScroll: true })
+      }
     })
   })
 
-  const dispose = render(() => createComponent(ReaderView, { doc, controller, closable: Boolean(options.onClose) }), root)
+  const onPrefsChange = (next: Preferences) => {
+    setPrefs(next)
+    options.onPreferencesChange?.(next)
+  }
+  const dispose = render(() => createComponent(ReaderView, { doc, controller, root, prefs, onPrefsChange }), root)
   if (options.autoFocus !== false) root.focus({ preventScroll: true })
 
   let destroyed = false
   return {
     controller,
-    setTheme,
+    get preferences() {
+      return prefs()
+    },
+    setPreferences(next: Preferences) {
+      setPrefs(parsePreferences(next))
+    },
     destroy() {
       if (destroyed) return
       destroyed = true
       unsubscribe()
       controller.dispose()
       ownerDocument.removeEventListener("visibilitychange", onVisibility)
-      root.removeEventListener("keydown", onKey)
       dispose()
       root.remove()
       ;(session as { free?(): void }).free?.()

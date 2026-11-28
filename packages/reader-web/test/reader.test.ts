@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import { FakeClock } from "@clench/host/fake-clock"
+import { readingMs } from "../../../crates/clench-wasm/pkg/clench.js"
 import { docFrom, Session } from "../../host/test/engine"
+import { minutes, sectionsLabel } from "../src/labels"
+import { WPM_RANGE } from "../src/preferences"
 import { ReaderController, type ReaderState } from "../src/controller"
-import { actionForGesture, actionForKey, classifyGesture } from "../src/input"
+import { actionForKey, readerKey } from "../src/input"
 
 const PROSE =
   "The first sentence is short. The second sentence follows it closely.\n\n" +
@@ -56,18 +59,28 @@ describe("browser keys", () => {
   })
 })
 
-describe("gestures", () => {
-  test("tap toggles, horizontal swipes move by sentence, scrolls and slow drags do nothing", () => {
-    expect(classifyGesture(2, -3, 120)).toBe("tap")
-    expect(classifyGesture(2, 2, 2000)).toBeUndefined()
-    expect(classifyGesture(-120, 10, 250)).toBe("swipeLeft")
-    expect(classifyGesture(90, -20, 300)).toBe("swipeRight")
-    expect(classifyGesture(20, 200, 300)).toBeUndefined()
-    expect(classifyGesture(-120, 10, 1500)).toBeUndefined()
-    expect(classifyGesture(30, 0, 100)).toBeUndefined()
-    expect(actionForGesture("tap")).toEqual({ type: "toggle" })
-    expect(actionForGesture("swipeLeft")).toEqual({ type: "nextSentence" })
-    expect(actionForGesture("swipeRight")).toEqual({ type: "prevSentence" })
+describe("reader keys", () => {
+  test("follow the Mac reader: hold Space, arrows for speed and sentences, Esc to leave", () => {
+    expect(readerKey(key(" "), "down")).toEqual({ type: "spaceDown" })
+    expect(readerKey({ ...key(" "), repeat: true }, "down")).toEqual({ type: "repeat" })
+    expect(readerKey(key(" "), "up")).toEqual({ type: "spaceUp" })
+    expect(readerKey(key("ArrowUp"), "up")).toBeUndefined()
+    expect(readerKey(key("ArrowUp"), "down")).toEqual({ type: "wpm", delta: 10 })
+    expect(readerKey(key("j"), "down")).toEqual({ type: "wpm", delta: -10 })
+    expect(readerKey(key("ArrowLeft"), "down")).toEqual({ type: "sentence", delta: -1 })
+    expect(readerKey(key("l"), "down")).toEqual({ type: "sentence", delta: 1 })
+    expect(readerKey(key("Escape"), "down")).toEqual({ type: "escape" })
+    expect(readerKey(key("Enter"), "down")).toEqual({ type: "enter" })
+  })
+
+  test("keep the terminal reader's other keys and leave modified presses alone", () => {
+    expect(readerKey(key("ArrowRight", { shiftKey: true }), "down")).toEqual({ type: "action", action: { type: "nextParagraph" } })
+    expect(readerKey(key("]"), "down")).toEqual({ type: "action", action: { type: "nextParagraph" } })
+    expect(readerKey(key("?", { shiftKey: true }), "down")).toEqual({ type: "action", action: { type: "help" } })
+    expect(readerKey(key("q"), "down")).toEqual({ type: "action", action: { type: "quit" } })
+    expect(readerKey(key("7"), "down")).toEqual({ type: "action", action: { type: "jump", tenth: 7 } })
+    expect(readerKey(key(" ", { metaKey: true }), "down")).toBeUndefined()
+    expect(readerKey(key("Tab"), "down")).toBeUndefined()
   })
 })
 
@@ -128,13 +141,17 @@ describe("ReaderController", () => {
     controller.act({ type: "toggle" })
     clock.tick(400)
     controller.act({ type: "help" })
-    expect(controller.state.view).toBe("help")
+    expect(controller.state.overlay).toBe("help")
+    expect(controller.state.view).toBe("reading")
     expect(controller.state.frame.state).toBe("paused")
     const index = controller.state.frame.index
     controller.act({ type: "nextParagraph" })
+    controller.stepSentence(1)
+    controller.play()
     expect(controller.state.frame.index).toBe(index)
+    expect(controller.state.frame.state).toBe("paused")
     controller.act({ type: "close" })
-    expect(controller.state.view).toBe("reading")
+    expect(controller.state.overlay).toBeUndefined()
   })
 
   test("speed changes are reported to the host", () => {
@@ -181,5 +198,100 @@ describe("ReaderController", () => {
     controller.act({ type: "toggle" })
     controller.dispose()
     expect(clock.pending).toBe(0)
+  })
+
+  test("Read now leaves the capture card paused; play and pause drive the session", () => {
+    const { controller, clock } = setup()
+    controller.open()
+    expect(controller.state.view).toBe("reading")
+    expect(controller.state.frame.state).toBe("paused")
+    controller.play()
+    clock.tick(1000)
+    expect(controller.state.frame.state).toBe("playing")
+    expect(controller.state.frame.index).toBeGreaterThan(0)
+    controller.pause()
+    expect(controller.state.frame.state).toBe("paused")
+    expect(controller.state.straight).toBe(true)
+  })
+
+  test("the settings overlay pauses and blocks moves until closed", () => {
+    const { controller, clock } = setup()
+    controller.play()
+    clock.tick(500)
+    controller.openSettings()
+    expect(controller.state.overlay).toBe("settings")
+    expect(controller.state.frame.state).toBe("paused")
+    controller.closeOverlay()
+    expect(controller.state.overlay).toBeUndefined()
+  })
+
+  test("speed is clamped to the engine's range", () => {
+    const { controller } = setup()
+    controller.setWpm(5000)
+    expect(controller.state.frame.wpm).toBe(WPM_RANGE.max)
+    controller.setWpm(10)
+    expect(controller.state.frame.wpm).toBe(WPM_RANGE.min)
+    controller.nudgeWpm(10)
+    expect(controller.state.frame.wpm).toBe(WPM_RANGE.min + 10)
+  })
+})
+
+const ARTICLE = [
+  "# Clocks",
+  "Intro words come first here. They set the scene.",
+  "## Quartz",
+  "A crystal vibrates at a steady rate. Engineers count it. Then they count seconds.",
+  "## Atoms",
+  "Atomic clocks are better still. They drift very little.",
+].join("\n\n")
+
+describe("map, sentence and position from the engine", () => {
+  const make = () => {
+    const session = new Session(docFrom(ARTICLE, "text/markdown"), { wpm: 300 })
+    const clock = new FakeClock()
+    const controller = new ReaderController(session, { clock, tickCount: 96, readingMs })
+    return { session, clock, controller }
+  }
+
+  test("the outline and terrain are the engine's, fixed for the session", () => {
+    const { controller, session } = make()
+    expect(controller.outline).toEqual(session.outline())
+    expect(controller.ticks).toEqual(session.terrain(96))
+    expect(sectionsLabel(controller.outline)).toBe("3 sections")
+    expect(controller.state.position).toEqual(session.position(96))
+  })
+
+  test("seeking a tick moves to its first token and reports its section and percent", () => {
+    const { controller } = make()
+    const t = controller.ticks.findIndex((x) => x.heading && x.token_start > 0)
+    expect(t).toBeGreaterThan(0)
+    controller.seekTick(t)
+    expect(controller.state.frame.index).toBe(controller.ticks[t]!.token_start)
+    expect(controller.state.position.tick).toBe(t)
+    expect(controller.state.straight).toBe(false)
+    expect(controller.sectionTitle(t, "x")).toBe(controller.outline.sections[controller.ticks[t]!.section]!.title!)
+    expect(controller.tickPercent(t)).toBe(Math.round((controller.ticks[t]!.token_start / controller.outline.tokens) * 100))
+  })
+
+  test("sentence steps follow the engine's sentence view", () => {
+    const { controller } = make()
+    controller.seekSection(1)
+    controller.stepSentence(1)
+    const first = controller.state.sentence!
+    expect(first.token.length).toBeGreaterThan(0)
+    controller.stepSentence(1)
+    expect(controller.state.sentence!.index_in_block).toBe(first.index_in_block + 1)
+    expect(controller.state.sentence!.words.length).toBe(first.words.length)
+  })
+
+  test("time left in a section comes from readingMs: none behind, all ahead, the rest of the current one", () => {
+    const { controller } = make()
+    controller.seekSection(1)
+    const current = controller.state.position.section!
+    expect(controller.sectionRemainingMs(current - 1)).toBe(0)
+    const later = controller.outline.sections[current + 1]!
+    expect(controller.sectionRemainingMs(current + 1)).toBe(readingMs(later.timing, controller.state.frame.wpm))
+    expect(controller.sectionRemainingMs(current)).toBe(readingMs(controller.state.position.section_remaining, controller.state.frame.wpm))
+    expect(minutes(controller.state.remainingMs)).toBeGreaterThanOrEqual(1)
   })
 })
