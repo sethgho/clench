@@ -68,6 +68,10 @@ describe("summary", () => {
     expect(warnings({ ...doc, partial: true }).join(" ")).toContain("Only part of this page")
     expect(warnings({ ...doc, source: "citation_abstract" })[0]).toStartWith("Abstract only")
     expect(warnings({ ...doc, paywall_hint: true })[0]).toContain("paywalled")
+    const wall = warnings({ ...doc, partial: true, sign_in_required: true }).join(" ")
+    expect(wall).toStartWith("This page needs sign-in to example.com")
+    expect(wall).not.toContain("Only part of this page")
+    expect(warnings({ ...doc, url: "", sign_in_required: true })[0]).toStartWith("This page needs sign-in:")
   })
 })
 

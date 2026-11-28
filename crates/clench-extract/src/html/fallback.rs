@@ -57,7 +57,7 @@ fn find_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
 }
 
 /// Whether an element and all its ancestors are displayed.
-fn is_visible(n: &NodeRef) -> bool {
+pub(super) fn is_visible(n: &NodeRef) -> bool {
     std::iter::once(*n).chain(n.ancestors_it(None)).all(|a| {
         if !a.is_element() {
             return true;

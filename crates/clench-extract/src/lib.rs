@@ -35,7 +35,18 @@
 //! abstract or the meta description), the body is implausibly short, or a
 //! visible paywall prompt is corroborated by a short body or a declared word
 //! count the body falls well short of. [`Document::paywall_hint`] reports a
-//! paywall signal on its own. [`Document::word_count`] counts the words the
+//! paywall signal on its own. [`Document::sign_in_required`] (which implies
+//! `partial`) is set when the page shows a sign-in wall instead of its
+//! content, judged from structure alone: a password field or login form
+//! over a short body, or a link into a login flow on an application shell
+//! that rendered nothing else (an unresolved streaming placeholder, an empty
+//! loading region, a `<noscript>` notice, a large page with almost no text).
+//! Login wording is never evidence, and the blocks are kept as extracted.
+//!
+//! Pages streamed by React's server renderer carry their content in hidden
+//! segments that a script swaps into place; the swap is performed before
+//! extraction when the page itself names it (`$RC("B:n","S:n")`). Nodes are
+//! moved, never edited. [`Document::word_count`] counts the words the
 //! default reading policy plays; footnotes, captions, code and tables are
 //! not in it.
 //!

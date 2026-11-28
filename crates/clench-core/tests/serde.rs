@@ -43,12 +43,14 @@ fn document_serializes_snake_case_and_round_trips() {
         source: Source::MetaDescription,
         partial: true,
         paywall_hint: true,
+        sign_in_required: true,
         word_count: 1,
         blocks: vec![Block::new(BlockKind::ListItem, "x")],
     };
     let value = serde_json::to_value(&doc).unwrap();
     assert_eq!(value["source"], "meta_description");
     assert_eq!(value["paywall_hint"], true);
+    assert_eq!(value["sign_in_required"], true);
     assert_eq!(value["site_name"], "s");
     assert_eq!(value["blocks"][0]["kind"], "list_item");
     assert_eq!(value["blocks"][0]["quote"], 0);

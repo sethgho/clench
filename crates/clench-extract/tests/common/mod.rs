@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use clench_core::{Block, BlockAction, BlockKind, Document, ReadPolicy};
 use clench_extract::extract;
 
-pub const FIXTURES: [&str; 16] = [
+pub const FIXTURES: [&str; 17] = [
     "01-iankduncan",
     "02-news-arstechnica",
     "03-substack-acx",
@@ -22,6 +22,7 @@ pub const FIXTURES: [&str; 16] = [
     "14-nonenglish-spiegel",
     "15-spa-bsky",
     "16-news-bbc",
+    "17-spa-x-article",
 ];
 
 pub fn fixtures_dir() -> PathBuf {

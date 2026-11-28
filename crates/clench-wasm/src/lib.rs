@@ -87,6 +87,11 @@ export interface Document {
   partial: boolean;
   /** The page looked paywalled. */
   paywall_hint: boolean;
+  /**
+   * The page showed a sign-in wall instead of its content; implies
+   * `partial`. Signing in to the site may make it readable.
+   */
+  sign_in_required: boolean;
   /** Whitespace-delimited word count of all blocks. */
   word_count: number;
   blocks: Block[];

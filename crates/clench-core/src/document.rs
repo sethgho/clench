@@ -178,6 +178,13 @@ pub struct Document {
     /// The page looked paywalled.
     #[cfg_attr(feature = "serde", serde(default))]
     pub paywall_hint: bool,
+    /// The page showed a sign-in wall instead of its content: the markup
+    /// asks for credentials, or offers a login flow on an application shell
+    /// that rendered nothing else, and the body is short. Reading it may
+    /// need the reader to sign in to the site. Implies [`Document::partial`].
+    /// Set from page structure only; the blocks are kept as extracted.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub sign_in_required: bool,
     /// Number of words a reader plays by default: the words of the blocks
     /// that [`ReadPolicy::default`](crate::ReadPolicy) reads. Code, tables,
     /// figures, captions, footnotes and rules are not counted.

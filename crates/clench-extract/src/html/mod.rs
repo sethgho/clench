@@ -2,6 +2,8 @@
 //!
 //! The pipeline has four stages:
 //!
+//! 0. [`streaming`] swaps React streamed segments into place, as the page's
+//!    own script would.
 //! 1. Readability locates the main content and returns a cleaned DOM.
 //! 2. [`walk`] turns that DOM into typed blocks, keeping or dropping text and
 //!    collapsing HTML white space, nothing more.
@@ -17,6 +19,8 @@ mod chrome;
 mod depth;
 mod fallback;
 mod shield;
+mod signin;
+mod streaming;
 mod trim;
 mod walk;
 
@@ -72,6 +76,7 @@ pub(crate) fn check_depth(html: &str) -> Result<(), ExtractError> {
 /// 2,500 levels deep.
 pub fn extract_html(html: &str, url: &str) -> Result<Document, ExtractError> {
     check_depth(html)?;
+    let html = &*streaming::run(html);
     let page = Dom::from(html);
     let mut doc = Document {
         url: url.to_string(),
@@ -155,11 +160,19 @@ pub fn extract_html(html: &str, url: &str) -> Result<Document, ExtractError> {
         .declared_words
         .is_some_and(|d| d > words * DECLARED_LONGER_NUM / DECLARED_LONGER_DEN);
     let short_for_a_gate = words < MIN_PAYWALLED_WORDS || declared_longer;
-    doc.partial = doc.source != Source::Readability
-        || words < MIN_ARTICLE_WORDS
+    let thin_body = doc.source != Source::Readability || words < MIN_ARTICLE_WORDS;
+    doc.partial = thin_body
         || signals.cut_gate
         || (signals.shown_gate && short_for_a_gate)
         || (signals.structured && short_for_a_gate);
+    // A subscription prompt makes the page a paywall, not a sign-in wall.
+    if !(signals.cut_gate || signals.shown_gate) {
+        let text_chars: usize = doc.blocks.iter().map(|b| b.text.len()).sum();
+        let wall = signin::signals(&page, text_chars, html.len());
+        doc.sign_in_required = (wall.asks_for_credentials() && words < MIN_PAYWALLED_WORDS)
+            || (wall.shell_with_sign_in() && thin_body);
+        doc.partial |= doc.sign_in_required;
+    }
     Ok(doc)
 }
 

@@ -616,3 +616,47 @@ fn an_advertisement_label_is_dropped_only_inside_an_ad_slot() {
     let t = texts(&doc);
     assert_eq!(t.iter().filter(|p| *p == "Advertisement").count(), 1);
 }
+
+// ------------------------------------------------------------ sign-in walls
+
+#[test]
+fn a_password_form_over_a_short_body_needs_sign_in() {
+    let html = "<!doctype html><html><head><title>Members</title></head><body><main>\
+<h1>Welcome back</h1><p>Enter your details to continue.</p>\
+<form action=\"/session\" method=\"post\"><input name=\"user\"><input type=\"password\" name=\"pw\">\
+<button>Continue</button></form></main></body></html>";
+    let doc = extract_html(html, URL).unwrap();
+    assert!(doc.sign_in_required);
+    assert!(doc.partial, "a sign-in wall is partial");
+    assert!(!doc.paywall_hint);
+    // The words are kept as extracted, only flagged.
+    assert!(all_text(&doc).contains("Enter your details to continue."));
+}
+
+#[test]
+fn a_sign_in_link_or_header_form_does_not_flag_an_article() {
+    let doc = html_doc(
+        "",
+        r#"<p>Read the rest at <a href="/login?next=/post">your account</a>.</p>"#,
+    );
+    assert!(!doc.sign_in_required);
+    assert!(!doc.partial);
+
+    let body = format!("<p>{FILLER} {FILLER}</p>").repeat(8);
+    let long = format!(
+        "<!doctype html><html><head><title>A Post</title></head><body>\
+<header><a href=\"/signin\">Sign in</a><form action=\"/login\"><input type=\"password\"></form></header>\
+<article><h1>A Post</h1>{body}</article><noscript>Enable JavaScript.</noscript></body></html>"
+    );
+    let doc = extract_html(&long, URL).unwrap();
+    assert!(doc.word_count > 400, "{}", doc.word_count);
+    assert!(!doc.sign_in_required, "a full article is not a wall");
+}
+
+#[test]
+fn login_wording_alone_is_not_a_wall() {
+    let html = "<!doctype html><html><head><title>Note</title></head><body><main>\
+<h2>Log in or sign up</h2><p>A short note about logging in to the old system.</p></main></body></html>";
+    let doc = extract_html(html, URL).unwrap();
+    assert!(!doc.sign_in_required);
+}

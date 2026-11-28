@@ -37,6 +37,14 @@ export function finishedSummary(words: number, playedMs: number, straight: boole
 }
 
 /** Byline and site name for the ready screen, `·`-separated; empty when neither is known. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "")
+  } catch {
+    return ""
+  }
+}
+
 export function siteLabel(doc: Document): string {
   const parts: string[] = []
   if (doc.byline) parts.push(doc.byline)
@@ -57,6 +65,13 @@ export function siteLabel(doc: Document): string {
 export function warnings(doc: Document): string[] {
   if (doc.source === "citation_abstract") {
     return ["Abstract only: the full text was not on this page, only the paper's abstract."]
+  }
+  if (doc.sign_in_required) {
+    const host = hostOf(doc.url)
+    return [
+      `This page needs sign-in${host ? ` to ${host}` : ""}: it showed a login prompt,`,
+      "not the article. Sign in to the site, then open the page again.",
+    ]
   }
   if (doc.partial) {
     return [

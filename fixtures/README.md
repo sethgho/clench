@@ -24,6 +24,7 @@ covered by this repository's MIT License.
 | `14-nonenglish-spiegel` | German news article | Non-English text, `isAccessibleForFree:false` on a page that serves the full text (`paywall_hint` without `partial`), a teaser outside the body, a recommendation module inside it. |
 | `15-spa-bsky` | Client-rendered post | The text is not in the HTML at all: only the meta description exists, so the result is flagged `partial`. |
 | `16-news-bbc` | News article | Photo credits, related links, share and save controls, relative timestamps. |
+| `17-spa-x-article` | X Article (long post), fetched signed out with curl's default User-Agent | The article sits in a hidden React streaming segment (`<div hidden id="S:0">`) that a script swaps in; without the swap the page reads as a "Log in or sign up for X" sidebar. The swap must be performed, and the same page with the segment removed must be flagged `sign_in_required` with its blocks kept. |
 | `attention.pdf` | Sample paper | PDF text layer: hard-wrapped lines, numbered section headings, page numbers, tables and math. |
 
 `truth.json` holds, per page, the first and last sentence of the real article

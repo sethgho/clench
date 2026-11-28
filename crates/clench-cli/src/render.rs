@@ -67,8 +67,8 @@ pub fn listing(doc: &Document) -> String {
     }
     let _ = writeln!(
         out,
-        "source:   {:?}   words: {}   partial: {}   paywall_hint: {}",
-        doc.source, doc.word_count, doc.partial, doc.paywall_hint
+        "source:   {:?}   words: {}   partial: {}   paywall_hint: {}   sign_in_required: {}",
+        doc.source, doc.word_count, doc.partial, doc.paywall_hint, doc.sign_in_required
     );
     let _ = writeln!(out, "blocks:   {}", doc.blocks.len());
     out.push('\n');

@@ -23,7 +23,7 @@ struct Expect {
     gap: &'static str,
 }
 
-const EXPECT: [Expect; 16] = [
+const EXPECT: [Expect; 17] = [
     Expect {
         name: "01-iankduncan",
         source: Source::Readability,
@@ -150,6 +150,14 @@ const EXPECT: [Expect; 16] = [
         partial: false,
         paywall_hint: false,
         words: 366,
+        gap: "",
+    },
+    Expect {
+        name: "17-spa-x-article",
+        source: Source::Readability,
+        partial: false,
+        paywall_hint: false,
+        words: 3443,
         gap: "",
     },
 ];
@@ -366,6 +374,55 @@ fn paywalled_and_client_rendered_pages_are_flagged_not_fixed() {
     assert!(spa.partial);
     assert_eq!(spa.source, Source::MetaDescription);
     assert!(spa.word_count < 80);
+}
+
+#[test]
+fn no_saved_page_is_a_sign_in_wall() {
+    for name in FIXTURES {
+        assert!(!load(name).sign_in_required, "{name}");
+    }
+}
+
+#[test]
+fn x_article_is_read_from_its_streamed_boundary() {
+    let doc = load("17-spa-x-article");
+    assert_eq!(doc.source, Source::Readability);
+    assert!(!doc.partial && !doc.sign_in_required);
+    let mut body = readable(&doc).map(|b| b.text.as_str());
+    assert_eq!(body.next(), Some("Skills at Enterprise Scale"));
+    assert!(
+        body.next()
+            .unwrap()
+            .starts_with("A skill is a Markdown file that teaches an AI agent")
+    );
+    assert!(!all_text(&doc).contains("Log in or sign up for X"));
+}
+
+#[test]
+fn x_login_wall_without_the_article_is_flagged_and_kept() {
+    // The same response as a browser without JavaScript renders it: the
+    // streamed article and the script that would swap it in are gone,
+    // leaving the loading skeleton and the login prompt.
+    let html = String::from_utf8(fixture_html_bytes("17-spa-x-article")).unwrap();
+    let dom = Dom::from(html.as_str());
+    let segment = dom.select(r#"[id="S:0"]"#);
+    assert_eq!(segment.length(), 1);
+    segment.remove();
+    for script in dom.select("script").nodes() {
+        if script.text().contains("$RC(") {
+            script.remove_from_parent();
+        }
+    }
+    let wall = dom.html().to_string();
+    let doc = clench_extract::extract_html(&wall, &fixture_url("17-spa-x-article")).unwrap();
+    assert!(doc.sign_in_required, "login wall not detected");
+    assert!(doc.partial);
+    assert!(!doc.paywall_hint);
+    // Flagging deletes nothing: the prompt's words are still the blocks.
+    let texts: Vec<&str> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
+    assert!(texts.contains(&"Log in or sign up for X"), "{texts:?}");
+    assert!(texts.contains(&"Continue with phone"), "{texts:?}");
+    assert!(doc.word_count < 80, "{}", doc.word_count);
 }
 
 #[test]

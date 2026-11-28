@@ -185,6 +185,9 @@ pub struct Document {
     pub partial: bool,
     /// The page looked paywalled.
     pub paywall_hint: bool,
+    /// The page showed a sign-in wall instead of its content; implies
+    /// `partial`.
+    pub sign_in_required: bool,
     /// Whitespace-delimited word count of the blocks a default script reads.
     pub word_count: u64,
     /// Blocks in reading order.
@@ -231,6 +234,7 @@ impl From<clench_core::Document> for Document {
             source: d.source,
             partial: d.partial,
             paywall_hint: d.paywall_hint,
+            sign_in_required: d.sign_in_required,
             word_count: d.word_count as u64,
             blocks: d.blocks.into_iter().map(Block::from).collect(),
         }
@@ -251,6 +255,7 @@ impl From<Document> for clench_core::Document {
         out.source = d.source;
         out.partial = d.partial;
         out.paywall_hint = d.paywall_hint;
+        out.sign_in_required = d.sign_in_required;
         out.word_count = usize::try_from(d.word_count).unwrap_or(usize::MAX);
         out
     }

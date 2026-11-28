@@ -204,5 +204,21 @@
    "Share",
    "Save"
   ]
+ },
+ "17-spa-x-article": {
+  "start": "A skill is a Markdown file that teaches an AI agent to do one job well",
+  "end": "All other product names, logos, and brands are the property of their respective owners.",
+  "must": [
+   "The Agent Skills specification describes the open format in detail."
+  ],
+  "junk": [
+   "Log in or sign up for X",
+   "Continue with phone",
+   "Relevant people",
+   "What’s happening",
+   "Show more",
+   "Open app",
+   "Loading post"
+  ]
  }
 }
