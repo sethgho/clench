@@ -288,7 +288,8 @@ function App() {
             rewritten.
           </p>
           <p>
-            <a href="https://github.com/sethgho/clench">Source on GitHub</a> · engine {ready() ? engineVersion() : "…"}
+            <a href="https://github.com/sethgho/clench">Source on GitHub</a> · v{__CLENCH_VERSION__} · {__CLENCH_COMMIT__} · engine{" "}
+            {ready() ? engineVersion() : "…"}
           </p>
         </footer>
       </main>

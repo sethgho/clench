@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
@@ -5,6 +6,16 @@ import { defineConfig, type Plugin } from "vite"
 import solid from "vite-plugin-solid"
 
 const here = import.meta.dirname
+
+function gitCommit(): string {
+  try {
+    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || "dev"
+  } catch {
+    return "dev"
+  }
+}
+
+const { version } = JSON.parse(readFileSync(join(here, "package.json"), "utf8")) as { version: string }
 
 function publicFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -48,6 +59,10 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   root: here,
   base: process.env.CLENCH_BASE ?? "/",
+  define: {
+    __CLENCH_VERSION__: JSON.stringify(version),
+    __CLENCH_COMMIT__: JSON.stringify(process.env.CLENCH_GIT_COMMIT ?? gitCommit()),
+  },
   plugins: [solid(), serviceWorker()],
   build: {
     outDir: "dist",
