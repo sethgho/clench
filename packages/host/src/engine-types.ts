@@ -6,6 +6,13 @@ export type {
   Document,
   Frame,
   Omitted,
+  Outline,
+  OutlineBlock,
   PlayState,
+  Position,
+  Section,
+  SentenceView,
   Settings,
+  Tick,
+  Timing,
 } from "../../../crates/clench-wasm/pkg/clench.js"

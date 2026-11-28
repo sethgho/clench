@@ -1,263 +1,904 @@
 /** @jsxImportSource solid-js */
-import { finishedSummary, fmt, KEY_HELP, notRead, siteLabel, warnings, WPM_STEP, type Action } from "@clench/host"
-import type { Document } from "@clench/host/engine-types"
-import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { finishedSummary, fmt, notRead, siteLabel, warnings } from "@clench/host"
+import type { Document, Frame } from "@clench/host/engine-types"
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, type Accessor, type JSX } from "solid-js"
 import type { ReaderController, ReaderState } from "./controller"
-import { actionForGesture, classifyGesture } from "./input"
+import { ReadingGesture, SpeedScale, type GestureEffect } from "./gesture"
+import { readerKey } from "./input"
+import { minutes, sectionsLabel, speedLine } from "./labels"
+import { paletteFor, isDark, WORD_SIZE_PX, type Preferences } from "./preferences"
+import { SettingsPanel } from "./settings"
+import { applyPalette } from "./theme"
 
 export interface ViewProps {
   doc: Document
   controller: ReaderController
-  /** Whether a close control is shown (the host handles closing). */
-  closable: boolean
+  /** The reader's root element: keys, wheel and theme live on it. */
+  root: HTMLElement
+  prefs: Accessor<Preferences>
+  onPrefsChange: (next: Preferences) => void
 }
 
-/** Key help for a browser: no suspend, and `q` closes rather than quits. */
-function keyHelp(closable: boolean): ReadonlyArray<readonly [string, string]> {
-  const rows: Array<readonly [string, string]> = KEY_HELP.filter(([k]) => !k.startsWith("ctrl-z") && !k.startsWith("q"))
-  if (closable) rows.push(["q", "close the reader"])
-  rows.push(["esc", "close this help"])
-  return rows
+/** Below this width the reader uses the phone layout. */
+export const WIDE_MIN_WIDTH = 700
+/** How long the speed tape and the sentence strip stay after a key, ms. */
+const SHOW_MS = 900
+/** How long the speed tape stays once a drag holds still, ms. */
+const DIAL_STILL_MS = 600
+
+const isFormField = (el: EventTarget | null) => el instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)
+
+/** A control other than the reading surface, which keeps its own Space and Return. */
+const isOtherControl = (el: EventTarget | null, surface: HTMLElement | undefined) =>
+  el instanceof HTMLElement && el !== surface && (el.tagName === "BUTTON" || el.tagName === "A" || el.getAttribute("role") === "slider")
+
+function Wordmark() {
+  return (
+    <span class="cr-wordmark" role="img" aria-label="clench">
+      <span aria-hidden="true">cl</span>
+      <span class="cr-e" aria-hidden="true">
+        e
+      </span>
+      <span aria-hidden="true">nch</span>
+    </span>
+  )
+}
+
+const ICONS = {
+  chevronDown: () => <path d="M5 8l5 5 5-5" />,
+  sliders: () => (
+    <>
+      <path d="M3 6h7M14 6h3M3 14h3M10 14h7" />
+      <circle cx="12" cy="6" r="2" />
+      <circle cx="8" cy="14" r="2" />
+    </>
+  ),
+}
+
+function Icon(props: { name: keyof typeof ICONS }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      {ICONS[props.name]()}
+    </svg>
+  )
+}
+
+/** The document map drawn across, as on the capture card and the end of an item. */
+function Barcode(props: { controller: ReaderController; height: number; done?: boolean }) {
+  const ticks = props.controller.ticks
+  return (
+    <div class="cr-barcode" aria-hidden="true" style={{ height: `${props.height}px`, "max-width": `${ticks.length * 5}px` }}>
+      <For each={ticks}>
+        {(t) => {
+          const h = t.heading ? props.height : Math.round(props.height * (0.3 + 0.45 * (t.weight / 1000)))
+          const color = props.done ? "var(--cr-faint)" : t.heading ? "var(--cr-ink)" : "var(--cr-mute)"
+          return <span style={{ width: `${t.heading ? 2 : 1}px`, height: `${h}px`, background: color }} />
+        }}
+      </For>
+    </div>
+  )
 }
 
 export function ReaderView(props: ViewProps) {
   const controller = props.controller
+  const root = props.root
   const [state, setState] = createSignal<ReaderState>(controller.state)
   onCleanup(controller.subscribe(setState))
-  const act = (action: Action) => controller.act(action)
   const frame = () => state().frame
-  const paused = () => frame().state !== "playing"
+  const playing = () => frame().state === "playing"
+
+  // Layout: phone sizes below WIDE_MIN_WIDTH; hints for touch or a pointer and keys.
+  const [width, setWidth] = createSignal(root.clientWidth || 1024)
+  const [height, setHeight] = createSignal(root.clientHeight || 768)
+  const wide = () => width() >= WIDE_MIN_WIDTH
+  const win = root.ownerDocument.defaultView
+  const coarse = win?.matchMedia?.("(pointer: coarse)").matches ?? false
+  const [touch, setTouch] = createSignal(coarse)
+  onMount(() => {
+    const Observer = win?.ResizeObserver
+    if (!Observer) return
+    const observer = new Observer(() => {
+      setWidth(root.clientWidth)
+      setHeight(root.clientHeight)
+    })
+    observer.observe(root)
+    onCleanup(() => observer.disconnect())
+  })
+  createEffect(() => {
+    root.dataset.layout = wide() ? "wide" : "compact"
+    root.dataset.input = touch() ? "touch" : "pointer"
+    root.dataset.view = state().view
+    if (playing()) root.dataset.playing = ""
+    else delete root.dataset.playing
+  })
+
+  // Theme: the palette follows the setting; a system light/dark flip waits for a pause.
+  const media = win?.matchMedia?.("(prefers-color-scheme: dark)")
+  const [systemDark, setSystemDark] = createSignal(media?.matches ?? false)
+  let pendingDark: boolean | undefined
+  const onScheme = (e: MediaQueryListEvent) => {
+    if (playing()) pendingDark = e.matches
+    else setSystemDark(e.matches)
+  }
+  media?.addEventListener?.("change", onScheme)
+  onCleanup(() => media?.removeEventListener?.("change", onScheme))
+  createEffect(
+    on(playing, (p) => {
+      if (!p && pendingDark !== undefined) {
+        setSystemDark(pendingDark)
+        pendingDark = undefined
+      }
+    }),
+  )
+  // A theme change crossfades (300 ms); changing screens does not.
+  let shownPalette = root.style.getPropertyValue("--cr-bg")
+  let fadeTimer: ReturnType<typeof setTimeout> | undefined
+  createEffect(() => {
+    const prefs = props.prefs()
+    const p = paletteFor(prefs, systemDark())
+    if (shownPalette && shownPalette !== p.bg) {
+      root.dataset.crossfade = ""
+      clearTimeout(fadeTimer)
+      fadeTimer = setTimeout(() => delete root.dataset.crossfade, 320)
+    }
+    shownPalette = p.bg
+    applyPalette(root, p, isDark(prefs, systemDark()))
+  })
+  onCleanup(() => clearTimeout(fadeTimer))
+
+  // Gestures: one machine for the pointer, one for the space bar.
+  const gesture = new ReadingGesture({ touch: props.prefs().touch })
+  const spaceGesture = new ReadingGesture({ touch: "either" })
+  createEffect(() => {
+    gesture.config = { ...gesture.config, touch: props.prefs().touch }
+  })
+  createEffect(
+    on(playing, (p) => {
+      if (p) return
+      if (gesture.latched && !gesture.pressed) gesture.reset()
+      if (spaceGesture.latched && !spaceGesture.pressed) spaceGesture.reset()
+    }),
+  )
+
+  // Transient chrome: the speed tape and the sentence strip.
+  const [dialShown, setDialShown] = createSignal(false)
+  const [stripShown, setStripShown] = createSignal(false)
+  let dialTimer: ReturnType<typeof setTimeout> | undefined
+  let stripTimer: ReturnType<typeof setTimeout> | undefined
+  const showDial = (ms: number) => {
+    setDialShown(true)
+    clearTimeout(dialTimer)
+    dialTimer = setTimeout(() => setDialShown(false), ms)
+  }
+  const hideDial = () => {
+    clearTimeout(dialTimer)
+    setDialShown(false)
+  }
+  const showStrip = () => {
+    setStripShown(true)
+    clearTimeout(stripTimer)
+    stripTimer = setTimeout(() => setStripShown(false), SHOW_MS)
+  }
+  onCleanup(() => {
+    clearTimeout(dialTimer)
+    clearTimeout(stripTimer)
+  })
+  createEffect(() => {
+    if (stripShown()) root.dataset.strip = ""
+    else delete root.dataset.strip
+  })
+
+  const apply = (effects: GestureEffect[], dialMs = DIAL_STILL_MS) => {
+    for (const e of effects) {
+      switch (e.type) {
+        case "play":
+          controller.play()
+          break
+        case "pause":
+          controller.pause()
+          break
+        case "setWpm":
+          if (e.wpm !== frame().wpm) controller.setWpm(e.wpm)
+          showDial(dialMs)
+          break
+        case "stepSentence":
+          controller.stepSentence(e.delta)
+          showStrip()
+          break
+      }
+    }
+  }
+
+  // Focus: overlays take focus and give it back.
+  let surface: HTMLButtonElement | undefined
+  let settingsButton: HTMLButtonElement | undefined
+  let returnFocus: HTMLElement | undefined
+  const focusHome = () => {
+    const target = returnFocus?.isConnected ? returnFocus : (surface ?? root)
+    returnFocus = undefined
+    queueMicrotask(() => target.focus({ preventScroll: true }))
+  }
+  const openSettings = () => {
+    returnFocus = settingsButton
+    controller.openSettings()
+  }
+  const closeOverlay = () => {
+    controller.closeOverlay()
+    focusHome()
+  }
+  const close = () => controller.act({ type: "quit" })
+
+  // Keys, as on the Mac: hold Space, ↑ ↓ speed, ← → sentence, Esc leaves.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (isFormField(event.target)) return
+    const key = readerKey(event, "down")
+    if (!key) return
+    const s = state()
+    if (s.overlay) {
+      if (key.type === "escape" || (key.type === "action" && key.action.type === "help" && s.overlay === "help")) {
+        event.preventDefault()
+        closeOverlay()
+      }
+      return
+    }
+    if ((key.type === "spaceDown" || key.type === "enter" || key.type === "repeat") && isOtherControl(event.target, surface)) return
+    if (key.type === "escape" || (key.type === "action" && key.action.type === "quit")) {
+      if (!controller.closable) return
+      event.preventDefault()
+      close()
+      return
+    }
+    event.preventDefault()
+    if (key.type === "repeat") return
+    if (key.type === "action" && key.action.type === "help") {
+      returnFocus = root.ownerDocument.activeElement instanceof HTMLElement ? root.ownerDocument.activeElement : undefined
+      controller.act(key.action)
+      return
+    }
+    switch (s.view) {
+      case "ready":
+        if (key.type === "spaceDown" || key.type === "enter") controller.open()
+        return
+      case "finished":
+        if (key.type === "spaceDown" || key.type === "enter" || (key.type === "action" && key.action.type === "restart")) controller.act({ type: "restart" })
+        return
+      case "reading":
+        break
+    }
+    switch (key.type) {
+      case "spaceDown":
+        if (props.prefs().spaceBar === "toggle") controller.act({ type: "toggle" })
+        else apply(spaceGesture.down(0, 0, event.timeStamp, playing(), frame().wpm))
+        return
+      case "enter":
+        controller.act({ type: "toggle" })
+        return
+      case "wpm":
+        controller.nudgeWpm(key.delta)
+        showDial(SHOW_MS)
+        return
+      case "sentence":
+        controller.stepSentence(key.delta)
+        showStrip()
+        return
+      case "action":
+        controller.act(key.action)
+        return
+    }
+  }
+  const onKeyUp = (event: KeyboardEvent) => {
+    if (readerKey(event, "up")?.type !== "spaceUp" || !spaceGesture.pressed) return
+    event.preventDefault()
+    apply(spaceGesture.up(event.timeStamp))
+  }
+  const onWheel = (event: WheelEvent) => {
+    const s = state()
+    if (s.view !== "reading" || s.overlay || Math.abs(event.deltaY) < 0.5) return
+    event.preventDefault()
+    controller.nudgeWpm(event.deltaY < 0 ? 5 : -5)
+    showDial(SHOW_MS)
+  }
+  const onBlur = () => {
+    if (spaceGesture.pressed) apply(spaceGesture.cancel())
+  }
+  root.addEventListener("keydown", onKeyDown)
+  root.addEventListener("keyup", onKeyUp)
+  root.addEventListener("wheel", onWheel, { passive: false })
+  win?.addEventListener("blur", onBlur)
+  onCleanup(() => {
+    root.removeEventListener("keydown", onKeyDown)
+    root.removeEventListener("keyup", onKeyUp)
+    root.removeEventListener("wheel", onWheel)
+    win?.removeEventListener("blur", onBlur)
+  })
+
+  // The reading surface: press and hold, tap to latch, drag for speed and sentences.
+  const onSurfaceDown = (e: PointerEvent) => {
+    if (e.button !== 0 || !e.isPrimary) return
+    setTouch(e.pointerType !== "mouse")
+    try {
+      surface?.setPointerCapture(e.pointerId)
+    } catch {}
+    apply(gesture.down(e.clientX, e.clientY, e.timeStamp, playing(), frame().wpm))
+  }
+  const onSurfaceMove = (e: PointerEvent) => {
+    if (gesture.pressed && e.isPrimary) apply(gesture.move(e.clientX, e.clientY))
+  }
+  const onSurfaceUp = (e: PointerEvent) => {
+    if (!gesture.pressed || !e.isPrimary) return
+    const vertical = gesture.axis === "vertical"
+    apply(gesture.up(e.timeStamp))
+    if (vertical) hideDial()
+  }
+  const onSurfaceCancel = () => {
+    if (gesture.pressed) apply(gesture.cancel())
+    hideDial()
+  }
+  /** Activation without a pointer (assistive technology): start or stop. */
+  const onSurfaceClick = (e: MouseEvent) => {
+    if (e.detail === 0) controller.act({ type: "toggle" })
+  }
+
+  const surfaceLabel = () =>
+    touch()
+      ? "Hold to read, or tap to keep reading. Drag up or down to change speed, sideways to move by sentence."
+      : "Hold Space or the mouse button to read. Scroll or use the up and down arrows to change speed."
 
   return (
     <>
-      <div class="cr-top">
-        <Show when={state().view === "reading" || state().view === "help"}>
-          <button type="button" aria-label="Keyboard shortcuts" aria-expanded={state().view === "help"} onClick={() => act({ type: "help" })}>
-            ?
-          </button>
-        </Show>
-        <div class="cr-top-title" aria-hidden={state().view === "ready" ? "true" : undefined}>
-          <Show when={state().view !== "ready"}>{props.doc.title}</Show>
-        </div>
-        <Show when={props.closable}>
-          <button type="button" aria-label="Close the reader" onClick={() => act({ type: "quit" })}>
-            ✕
-          </button>
-        </Show>
-      </div>
-      <div class="cr-main">
-        <Switch>
-          <Match when={state().view === "ready"}>
-            <ReadyScreen doc={props.doc} controller={controller} state={state()} />
-          </Match>
-          <Match when={state().view === "finished"}>
-            <FinishedScreen controller={controller} state={state()} closable={props.closable} />
-          </Match>
-          <Match when={state().view === "help"}>
-            <div class="cr-card" role="dialog" aria-label="Keyboard shortcuts">
-              <h2 class="cr-title">Keys</h2>
-              <table class="cr-keys">
-                <tbody>
-                  <For each={keyHelp(props.closable)}>
-                    {([k, what]) => (
-                      <tr>
-                        <th scope="row">{k}</th>
-                        <td>{what}</td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-              <p class="cr-hint">Touch: tap the word to play or pause, swipe left or right for the next or previous sentence.</p>
-              <button type="button" class="cr-primary" onClick={() => act({ type: "close" })}>
-                Back to reading
+      <Switch>
+        <Match when={state().view === "ready"}>
+          <CaptureCard doc={props.doc} controller={controller} state={state()} touch={touch()} onClose={close} />
+        </Match>
+        <Match when={state().view === "finished"}>
+          <EndOfItem doc={props.doc} controller={controller} state={state()} onClose={close} />
+        </Match>
+        <Match when={state().view === "reading"}>
+          <div class="cr-screen">
+            <button
+              type="button"
+              class="cr-surface"
+              ref={surface}
+              aria-label={surfaceLabel()}
+              onPointerDown={onSurfaceDown}
+              onPointerMove={onSurfaceMove}
+              onPointerUp={onSurfaceUp}
+              onPointerCancel={onSurfaceCancel}
+              onLostPointerCapture={() => {
+                if (gesture.pressed) onSurfaceCancel()
+              }}
+              onClick={onSurfaceClick}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <Word frame={frame()} width={width()} height={height()} wide={wide()} base={WORD_SIZE_PX[props.prefs().wordSize]} />
+              <SentenceText state={state()} wide={wide()} height={height()} />
+              <Hints state={state()} touch={touch()} prefs={props.prefs()} closable={controller.closable} />
+            </button>
+            <div class="cr-top cr-chrome" aria-hidden={playing() ? "true" : undefined}>
+              <Show when={controller.closable}>
+                <button type="button" class="cr-icon" aria-label="Close reader" onClick={close}>
+                  <Icon name="chevronDown" />
+                </button>
+              </Show>
+              <div class="cr-top-text">
+                <div class="cr-top-title">{props.doc.title || "Untitled"}</div>
+                <Show when={state().position.section !== null && controller.outline.sections[state().position.section!]?.title}>
+                  <div class="cr-top-section">{controller.outline.sections[state().position.section!]?.title}</div>
+                </Show>
+              </div>
+              <button type="button" class="cr-icon" aria-label="Settings" ref={settingsButton} onClick={openSettings}>
+                <Icon name="sliders" />
               </button>
             </div>
-          </Match>
-          <Match when={state().view === "reading"}>
-            <Stage state={state()} onAction={act} />
-            <Show when={paused() && state().context} fallback={<div class="cr-spacer" />}>
-              <ContextView state={state()} />
-            </Show>
-            <Controls state={state()} onAction={act} controller={controller} />
-            <Footer state={state()} />
-          </Match>
-        </Switch>
-      </div>
+            <SpeedDial wpm={frame().wpm} shown={dialShown()} wide={wide()} height={height()} side={props.prefs().tapeSide} />
+            <SentenceStrip state={state()} shown={stripShown()} wide={wide()} />
+            <DocumentMap controller={controller} state={state()} doc={props.doc} wide={wide()} touch={touch()} gesture={gesture} setTouch={setTouch} />
+          </div>
+        </Match>
+      </Switch>
+      <Show when={state().overlay}>
+        <Overlay onDismiss={closeOverlay}>
+          <Show
+            when={state().overlay === "settings"}
+            fallback={<KeyHelp closable={controller.closable} onDone={closeOverlay} />}
+          >
+            <SettingsPanel prefs={props.prefs} onChange={props.onPrefsChange} onDone={closeOverlay} headingId="cr-settings-h" />
+          </Show>
+        </Overlay>
+      </Show>
       <p class="cr-sr" role="status" aria-live="polite">
-        {state().view === "reading" ? (paused() ? "Paused. The current paragraph is shown as text." : "Playing.") : ""}
+        {state().view === "reading" && !state().overlay ? (playing() ? "Reading." : "Paused. The current sentence is shown as text.") : ""}
+        {state().view === "finished" ? "Finished." : ""}
       </p>
     </>
   )
 }
 
-/** The fixation reticle and the current word, aligned on its pivot letter. */
-function Stage(props: { state: ReaderState; onAction: (a: Action) => void }) {
-  const f = () => props.state.frame
-  const kind = () => (f().is_marker ? " cr-marker" : f().block_kind === "heading" ? " cr-heading" : "")
-  const block = () => (f().block_start && f().index > 0 ? " cr-block" : "")
-  let start: { x: number; y: number; t: number } | undefined
-  const down = (e: PointerEvent) => {
-    if (e.button !== 0) return
-    start = { x: e.clientX, y: e.clientY, t: e.timeStamp }
+/** The current word, split where the engine put its pivot, with the pivot on the centre line. */
+function Word(props: { frame: Frame; width: number; height: number; wide: boolean; base: number }) {
+  const size = () => props.base * (props.wide ? 2 : 1)
+  // Shrink a word too long for its half of the screen, never below 40%.
+  const fitted = () => {
+    const f = props.frame
+    const longest = Math.max(Array.from(f.before).length, Array.from(f.after).length, 1)
+    const half = props.width / 2 - (props.wide ? 72 : 48)
+    const fit = (half - 0.3 * size()) / (longest * 0.6 * size())
+    return size() * Math.max(0.4, Math.min(1, fit))
   }
-  const up = (e: PointerEvent) => {
-    if (!start) return
-    const gesture = classifyGesture(e.clientX - start.x, e.clientY - start.y, e.timeStamp - start.t)
-    start = undefined
-    if (gesture) props.onAction(actionForGesture(gesture))
-  }
+  const kind = () => (props.frame.is_marker ? " cr-marker" : props.frame.block_kind === "heading" ? " cr-heading" : "")
+  const tick = () => (size() >= 60 ? 14 : 10)
+  // Ticks sit just clear of ascenders and descenders, as in the design: 46 px at 40 px, 78 px at 80 px.
+  const gap = () => size() * (props.wide ? 0.975 : 1.15)
   return (
-    <div class="cr-stage" onPointerDown={down} onPointerUp={up} onPointerCancel={() => (start = undefined)}>
-      <div class={`cr-guide${block()}`} aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-      <div class={`cr-word${kind()}`} aria-hidden="true" data-index={f().index}>
-        <span class="cr-before">
-          <span>{f().before}</span>
-        </span>
-        <span class="cr-pivot">{f().pivot}</span>
-        <span class="cr-after">
-          <span>{f().after}</span>
-        </span>
-      </div>
-      <div class={`cr-guide cr-bottom${block()}`} aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-    </div>
+    <>
+      <span class="cr-tick" aria-hidden="true" style={{ top: `calc(50% - ${gap() + tick()}px)`, height: `${tick()}px` }} />
+      <span class="cr-tick" aria-hidden="true" style={{ top: `calc(50% + ${gap()}px)`, height: `${tick()}px` }} />
+      <span
+        class={`cr-word${kind()}`}
+        aria-hidden="true"
+        data-index={props.frame.index}
+        style={{ top: `calc(50% - ${size() * 0.75}px)`, height: `${size() * 1.5}px`, "font-size": `${fitted()}px`, "line-height": `${size() * 1.5}px` }}
+      >
+        <span class="cr-before">{props.frame.before}</span>
+        <span class="cr-pivot">{props.frame.pivot}</span>
+        <span class="cr-after">{props.frame.after}</span>
+      </span>
+    </>
   )
 }
 
-/** The paused view's paragraph as real text, with the current word marked. */
-function ContextView(props: { state: ReaderState }) {
-  const ctx = () => props.state.context!
-  const code = () => ctx().kind === "code" || ctx().kind === "table"
-  let mark: HTMLElement | undefined
-  const scrollIntoView = (el: HTMLElement) => {
-    mark = el
-    queueMicrotask(() => mark?.scrollIntoView?.({ block: "nearest" }))
-  }
+/** The sentence around the current word, from the engine: the word in ink, the rest muted. */
+function SentenceText(props: { state: ReaderState; wide: boolean; height: number }) {
+  const s = () => props.state.sentence
+  const code = () => props.state.frame.is_marker || props.state.frame.block_kind === "code" || props.state.frame.block_kind === "table"
+  const top = () => props.height / 2 + (props.wide ? 112 : 80)
+  const room = () => Math.max(0, props.height - top() - (props.wide ? 150 : 170))
   return (
-    <section class={`cr-context${code() ? " cr-code" : ""}`} aria-label="Current paragraph">
-      <p>
-        {ctx().before}
-        <mark ref={scrollIntoView}>{ctx().token}</mark>
-        {ctx().after}
+    <Show when={s() && room() > 20}>
+      <p class={`cr-sentence cr-chrome${code() ? " cr-code" : ""}`} style={{ top: `${top()}px`, "max-height": `${room()}px` }}>
+        {s()!.before}
+        <span class="cr-current">{s()!.token}</span>
+        {s()!.after}
       </p>
-    </section>
+    </Show>
   )
 }
 
-function WpmControl(props: { wpm: number; onAction: (a: Action) => void }) {
+function Hints(props: { state: ReaderState; touch: boolean; prefs: Preferences; closable: boolean }) {
+  const line = () => speedLine(props.state.frame.wpm, props.state.remainingMs)
+  const touchHint = () => {
+    switch (props.prefs.touch) {
+      case "either":
+        return "Hold to read, or tap to keep going"
+      case "hold":
+        return "Hold to read"
+      case "tap":
+        return "Tap to read, tap again to stop"
+    }
+  }
   return (
-    <span class="cr-wpm" role="group" aria-label="Reading speed">
-      <button type="button" aria-label={`Slower (${WPM_STEP} words per minute less)`} onClick={() => props.onAction({ type: "slower" })}>
-        −
-      </button>
-      <output aria-live="off">{props.wpm} wpm</output>
-      <button type="button" aria-label={`Faster (${WPM_STEP} words per minute more)`} onClick={() => props.onAction({ type: "faster" })}>
-        +
-      </button>
-    </span>
-  )
-}
-
-function Controls(props: { state: ReaderState; onAction: (a: Action) => void; controller: ReaderController }) {
-  const playing = () => props.state.frame.state === "playing"
-  return (
-    <div class="cr-controls">
-      <button type="button" aria-label="Previous paragraph" onClick={() => props.onAction({ type: "prevParagraph" })}>
-        ⏮
-      </button>
-      <button type="button" aria-label="Previous sentence" onClick={() => props.onAction({ type: "prevSentence" })}>
-        ◀
-      </button>
-      <button type="button" class="cr-primary cr-play" aria-label={playing() ? "Pause" : "Play"} onClick={() => props.onAction({ type: "toggle" })}>
-        {playing() ? "Pause" : "Play"}
-      </button>
-      <button type="button" aria-label="Next sentence" onClick={() => props.onAction({ type: "nextSentence" })}>
-        ▶
-      </button>
-      <button type="button" aria-label="Next paragraph" onClick={() => props.onAction({ type: "nextParagraph" })}>
-        ⏭
-      </button>
-      <WpmControl wpm={props.state.frame.wpm} onAction={props.onAction} />
+    <div class="cr-hints cr-chrome" aria-hidden="true">
+      <Show
+        when={!props.touch}
+        fallback={
+          <>
+            <div class="cr-hint-main">{touchHint()}</div>
+            <div class="cr-hint-sub">Drag up or down for speed, sideways by sentence</div>
+          </>
+        }
+      >
+        <div class="cr-hint-main">
+          <Show when={props.prefs.spaceBar === "hold"} fallback={<>Press <span class="cr-keycap">Space</span> to start and stop</>}>
+            Hold <span class="cr-keycap">Space</span> to read
+          </Show>
+        </div>
+        <div class="cr-hint-sub">
+          <span>Scroll up for faster, down for slower</span>
+          <span>
+            <span class="cr-keycap">←</span>
+            <span class="cr-keycap">→</span> sentence
+          </span>
+          <Show when={props.closable}>
+            <span>
+              <span class="cr-keycap">Esc</span> leave
+            </span>
+          </Show>
+          <span>
+            <span class="cr-keycap">?</span> keys
+          </span>
+        </div>
+      </Show>
+      <div class="cr-speed-line">{line()}</div>
     </div>
   )
 }
 
-function Footer(props: { state: ReaderState }) {
-  const f = () => props.state.frame
-  const percent = () => Math.floor(Math.min(1, f().progress) * 100)
+function SpeedDial(props: { wpm: number; shown: boolean; wide: boolean; height: number; side: "left" | "right" }) {
+  const scale = new SpeedScale()
+  const ticks = scale.ticks
+  const dialHeight = () => (props.wide ? 300 : Math.min(320, props.height * 0.38))
+  const row = () => dialHeight() / ticks.length
+  const major = () => (props.wide ? 22 : 18)
+  const markerY = () => row() / 2 + scale.fraction(props.wpm) * (dialHeight() - row())
+  const position = (): JSX.CSSProperties => {
+    const edge = props.side === "right" ? { right: props.wide ? "74px" : "52px" } : { left: props.wide ? "10px" : "0" }
+    const top = props.wide ? `${props.height - 72 - dialHeight()}px` : `${props.height / 2 + 58}px`
+    return { ...edge, top, height: `${dialHeight()}px` }
+  }
   return (
-    <div class="cr-footer">
-      <div class="cr-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent()}>
-        <div style={{ width: `${percent()}%` }} />
+    <div class="cr-dial" data-side={props.side} data-shown={props.shown ? "" : undefined} style={position()} aria-hidden="true">
+      <div class="cr-dial-ticks">
+        <For each={ticks}>
+          {(t) => (
+            <span>
+              <span style={{ width: `${t.major ? major() : major() / 2}px`, height: `${t.major ? 2 : 1}px`, background: t.major ? "var(--cr-ink)" : "var(--cr-mute)" }} />
+            </span>
+          )}
+        </For>
       </div>
-      <div class="cr-stats">
-        <span>{percent()}%</span>
-        <span>{f().wpm} wpm</span>
-        <span>{fmt.clock(f().remaining_ms)} left</span>
+      <div class="cr-dial-end" style={{ top: "-20px" }}>
+        {scale.max}
+      </div>
+      <div class="cr-dial-end" style={{ bottom: "-20px" }}>
+        {scale.min}
+      </div>
+      <div class="cr-dial-marker" style={{ top: `${markerY()}px` }}>
+        <span style={{ width: `${major() * 2}px`, height: props.wide ? "4px" : "3px" }} />
+        <span class="cr-dial-value">
+          <b style={{ "font-size": props.wide ? "34px" : "28px" }}>{props.wpm}</b>
+          <span>wpm</span>
+        </span>
       </div>
     </div>
   )
 }
 
-function ReadyScreen(props: { doc: Document; controller: ReaderController; state: ReaderState }) {
-  const session = props.controller.session
-  const act = (a: Action) => props.controller.act(a)
-  const omitted = notRead(session.omitted())
-  const warn = warnings(props.doc).join(" ")
-  const site = siteLabel(props.doc)
+/** Which sentence of the block this is, and a bar per sentence sized by its words. */
+function SentenceStrip(props: { state: ReaderState; shown: boolean; wide: boolean }) {
+  const s = () => props.state.sentence
   return (
-    <div class="cr-card">
-      <h1 class="cr-title">{props.doc.title || "Untitled"}</h1>
-      <Show when={site}>
-        <p class="cr-muted">{site}</p>
+    <div class="cr-strip" data-shown={props.shown ? "" : undefined} aria-hidden="true">
+      <Show when={s()}>
+        {(sentence) => {
+          const total = () => Math.max(1, sentence().words.reduce((a, b) => a + b, 0))
+          const current = () => sentence().index_in_block
+          const width = () => (props.wide ? 280 : 260)
+          return (
+            <>
+              <div class="cr-strip-label">
+                Sentence {current() + 1} of {sentence().words.length}
+              </div>
+              <div class="cr-strip-bars">
+                <For each={sentence().words}>
+                  {(words, i) => (
+                    <span
+                      style={{
+                        width: `${Math.max(2, Math.round((words / total()) * width()))}px`,
+                        height: `${i() === current() ? 3 : 2}px`,
+                        background: i() === current() ? "var(--cr-accent)" : i() < current() ? "var(--cr-faint)" : "var(--cr-mute)",
+                      }}
+                    />
+                  )}
+                </For>
+              </div>
+            </>
+          )
+        }}
       </Show>
-      <p class="cr-stats-line">
-        {fmt.count(session.wordCount)} words · {fmt.estimate(props.state.totalMs)} at {props.state.frame.wpm} wpm
-      </p>
-      <Show when={omitted}>
-        <p class="cr-muted cr-not-read">{omitted}</p>
-      </Show>
-      <Show when={warn}>
-        <p class="cr-warn" role="note">
-          {warn}
-        </p>
-      </Show>
-      <div class="cr-row">
-        <WpmControl wpm={props.state.frame.wpm} onAction={act} />
-      </div>
-      <button type="button" class="cr-primary" style={{ "min-width": "10rem", "min-height": "3.25rem", "font-size": "1.125rem" }} onClick={() => act({ type: "toggle" })}>
-        Start reading
-      </button>
-      <p class="cr-hint">space start · ↑↓ speed · ? keys</p>
     </div>
   )
 }
 
-function FinishedScreen(props: { controller: ReaderController; state: ReaderState; closable: boolean }) {
-  const act = (a: Action) => props.controller.act(a)
+/**
+ * The document map down the right edge: one row per engine tick, read
+ * marks faint, headings in ink. Point at it (or drag on touch) to see the
+ * section; click or drag to go there.
+ */
+function DocumentMap(props: {
+  controller: ReaderController
+  state: ReaderState
+  doc: Document
+  wide: boolean
+  touch: boolean
+  gesture: ReadingGesture
+  setTouch: (touch: boolean) => void
+}) {
+  const controller = props.controller
+  const ticks = controller.ticks
+  const n = Math.max(1, ticks.length)
+  const [hover, setHover] = createSignal<number | undefined>()
+  const [scrub, setScrub] = createSignal<number | undefined>()
+  let el: HTMLDivElement | undefined
+  const current = () => props.state.position.tick
+  const style = () => (props.wide ? { current: [54, 4], heading: 36, min: 8, max: 22 } : { current: [34, 3], heading: 22, min: 5, max: 14 })
+  const tickAt = (clientY: number): number | undefined => {
+    if (!el) return undefined
+    const r = el.getBoundingClientRect()
+    if (r.height <= 0) return undefined
+    const f = Math.min(Math.max((clientY - r.top) / r.height, 0), 0.999_999)
+    return Math.floor(f * ticks.length)
+  }
+  const color = (i: number) => {
+    const c = current()
+    if (c === null) return "var(--cr-faint)"
+    if (i < c) return "var(--cr-faint)"
+    return ticks[i]?.heading ? "var(--cr-ink)" : "var(--cr-mute)"
+  }
+  const scrubTo = (t: number | undefined) => {
+    if (t === undefined || t === scrub()) return
+    setScrub(t)
+    controller.seekTick(t)
+  }
+  const onDown = (e: PointerEvent) => {
+    if (e.button !== 0 || !e.isPrimary) return
+    e.preventDefault()
+    const t = tickAt(e.clientY)
+    if (e.pointerType === "mouse") {
+      props.setTouch(false)
+      if (t !== undefined) controller.seekTick(t)
+      return
+    }
+    props.setTouch(true)
+    try {
+      el?.setPointerCapture(e.pointerId)
+    } catch {}
+    if (props.gesture.latched) props.gesture.reset()
+    controller.pause()
+    scrubTo(t)
+  }
+  const onMove = (e: PointerEvent) => {
+    if (scrub() !== undefined) scrubTo(tickAt(e.clientY))
+    else if (e.pointerType === "mouse") setHover(tickAt(e.clientY))
+  }
+  const endScrub = () => setScrub(undefined)
+  const section = () => props.state.position.section
+  const percent = () => Math.round(Math.min(1, props.state.frame.progress) * 100)
+  const valueText = () => {
+    const s = section()
+    const title = s !== null ? controller.outline.sections[s]?.title : undefined
+    const left = s !== null ? controller.sectionRemainingMs(s) : undefined
+    const parts = [title, `${percent()} percent`]
+    if (left !== undefined && left > 0) parts.push(`${minutes(left)} min left in this part`)
+    return parts.filter(Boolean).join(", ")
+  }
+  const onKey = (e: KeyboardEvent) => {
+    const s = section() ?? 0
+    const last = controller.outline.sections.length - 1
+    let to: number | undefined
+    if (e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "PageUp") to = Math.max(0, s - 1)
+    else if (e.key === "ArrowUp" || e.key === "ArrowRight" || e.key === "PageDown") to = Math.min(last, s + 1)
+    else if (e.key === "Home") to = 0
+    else if (e.key === "End") to = last
+    if (to === undefined) return
+    e.preventDefault()
+    e.stopPropagation()
+    controller.seekSection(to)
+  }
+  const bubble = () => {
+    const s = scrub()
+    if (s !== undefined) return { tick: s, pct: percent() }
+    const h = hover()
+    if (h !== undefined) return { tick: h, pct: controller.tickPercent(h) }
+    return undefined
+  }
   return (
-    <div class="cr-card">
-      <h2 class="cr-title">Finished.</h2>
-      <p>{finishedSummary(props.controller.session.wordCount, props.state.playedMs, props.state.straight)}</p>
-      <div class="cr-row">
-        <button type="button" class="cr-primary" onClick={() => act({ type: "restart" })}>
-          Read again
-        </button>
-        <Show when={props.closable}>
-          <button type="button" onClick={() => act({ type: "quit" })}>
-            Close
-          </button>
+    <>
+      <Show when={bubble()}>
+        {(b) => (
+          <div
+            class="cr-bubble"
+            aria-hidden="true"
+            style={{ top: `calc(${props.wide ? 56 : 64}px + (100% - ${props.wide ? 112 : 108}px) * ${(b().tick + 0.5) / n})` }}
+          >
+            <span>{controller.sectionTitle(b().tick, props.doc.title || "Untitled")}</span>
+            <span>{b().pct}%</span>
+          </div>
+        )}
+      </Show>
+      <div
+        class="cr-map"
+        ref={el}
+        role="slider"
+        tabIndex={0}
+        aria-label={props.touch ? "Document map. Drag to move through the document." : "Document map. Point to see a section, click to go there."}
+        aria-orientation="vertical"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent()}
+        aria-valuetext={valueText()}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={endScrub}
+        onPointerCancel={endScrub}
+        onPointerLeave={() => setHover(undefined)}
+        onKeyDown={onKey}
+      >
+        <div class="cr-map-rows" aria-hidden="true">
+          <For each={ticks}>
+            {(t, i) => {
+              const w = () => (t.heading ? style().heading : style().min + (style().max - style().min) * (t.weight / 1000))
+              return (
+                <span>
+                  <span style={{ width: `${w()}px`, height: `${t.heading ? 2 : 1}px`, background: i() === current() ? "transparent" : color(i()) }} />
+                </span>
+              )
+            }}
+          </For>
+        </div>
+        <Show when={current() !== null}>
+          <span
+            class="cr-map-current"
+            aria-hidden="true"
+            style={{ top: `${((current()! + 0.5) / n) * 100}%`, width: `${style().current[0]}px`, height: `${style().current[1]}px` }}
+          />
         </Show>
       </div>
-      <p class="cr-hint">space or r read again{props.closable ? " · q close" : ""}</p>
+    </>
+  )
+}
+
+function CaptureCard(props: { doc: Document; controller: ReaderController; state: ReaderState; touch: boolean; onClose: () => void }) {
+  const controller = props.controller
+  const omitted = notRead(controller.session.omitted())
+  const warn = warnings(props.doc).join(" ")
+  const site = siteLabel(props.doc)
+  const sections = sectionsLabel(controller.outline)
+  let readNow: HTMLButtonElement | undefined
+  onMount(() => queueMicrotask(() => readNow?.focus({ preventScroll: true })))
+  return (
+    <div class="cr-capture">
+      <section class="cr-card" aria-labelledby="cr-card-title">
+        <Wordmark />
+        <div class="cr-card-head">
+          <h1 class="cr-title" id="cr-card-title">
+            {props.doc.title || "Untitled"}
+          </h1>
+          <Show when={site}>
+            <p class="cr-byline">{site}</p>
+          </Show>
+        </div>
+        <div class="cr-shape">
+          <Barcode controller={controller} height={30} />
+          <div class="cr-facts">
+            <span>
+              {fmt.count(controller.session.wordCount)} words{sections ? ` · ${sections}` : ""}
+            </span>
+            <span>
+              {minutes(props.state.totalMs)} min at {props.state.frame.wpm} wpm
+            </span>
+          </div>
+        </div>
+        <Show when={omitted}>
+          <p class="cr-not-read">{omitted}</p>
+        </Show>
+        <Show when={warn}>
+          <p class="cr-warn" role="note">
+            {warn}
+          </p>
+        </Show>
+        <div class="cr-actions">
+          <button type="button" class="cr-primary" ref={readNow} onClick={() => controller.open()}>
+            Read now <span class="cr-mono" aria-hidden="true">Return</span>
+          </button>
+          <Show when={controller.closable}>
+            <button type="button" class="cr-secondary" onClick={props.onClose}>
+              Close <span class="cr-mono" aria-hidden="true">Esc</span>
+            </button>
+          </Show>
+        </div>
+        <p class="cr-note">
+          {props.touch ? "Then hold the word to read, or tap to keep going." : "Then hold Space to read, or tap it to keep going."}
+          {controller.closable ? " Esc closes the reader." : ""}
+        </p>
+      </section>
+    </div>
+  )
+}
+
+function EndOfItem(props: { doc: Document; controller: ReaderController; state: ReaderState; onClose: () => void }) {
+  const controller = props.controller
+  let again: HTMLButtonElement | undefined
+  onMount(() => queueMicrotask(() => again?.focus({ preventScroll: true })))
+  return (
+    <div class="cr-end">
+      <div class="cr-end-inner">
+        <div class="cr-end-head">
+          <div class="cr-end-label">Finished</div>
+          <h2 class="cr-end-title">{props.doc.title || "Untitled"}</h2>
+          <Barcode controller={controller} height={18} done />
+          <p class="cr-end-summary">{finishedSummary(controller.session.wordCount, props.state.playedMs, props.state.straight)}</p>
+        </div>
+        <div class="cr-end-actions">
+          <button type="button" class="cr-link" ref={again} onClick={() => controller.act({ type: "restart" })}>
+            Read again
+          </button>
+          <Show when={controller.closable}>
+            <button type="button" class="cr-link cr-quiet" onClick={props.onClose}>
+              Close
+            </button>
+          </Show>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** A modal dialog over the reader: focus moves in, Tab stays inside, focus returns on close. */
+function Overlay(props: { onDismiss: () => void; children: JSX.Element }) {
+  let dialog: HTMLDivElement | undefined
+  onMount(() =>
+    queueMicrotask(() => {
+      const heading = dialog?.querySelector<HTMLElement>("h2")
+      ;(heading ?? dialog)?.focus({ preventScroll: true })
+    }),
+  )
+  const trap = (e: KeyboardEvent) => {
+    if (e.key !== "Tab" || !dialog) return
+    const items = Array.from(dialog.querySelectorAll<HTMLElement>("button, [href], [tabindex]:not([tabindex='-1'])")).filter((x) => !x.hasAttribute("disabled"))
+    if (items.length === 0) return
+    const first = items[0]!
+    const last = items[items.length - 1]!
+    const active = dialog.ownerDocument.activeElement
+    if (e.shiftKey && (active === first || !dialog.contains(active))) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
+  return (
+    <div
+      class="cr-overlay"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) props.onDismiss()
+      }}
+    >
+      <div class="cr-dialog" role="dialog" aria-modal="true" aria-labelledby="cr-settings-h" ref={dialog} tabIndex={-1} onKeyDown={trap}>
+        {props.children}
+      </div>
+    </div>
+  )
+}
+
+const KEYS: ReadonlyArray<readonly [string, string]> = [
+  ["Space", "hold to read; tap to keep reading, tap again to stop"],
+  ["Return", "start or stop"],
+  ["← →  h l", "previous / next sentence"],
+  ["↑ ↓  k j", "faster / slower (10 wpm); scrolling changes it by 5"],
+  ["[  ]  ⇧←  ⇧→", "previous / next paragraph"],
+  [",  .", "back / forward one word"],
+  ["0 – 9", "jump to that tenth"],
+  ["r", "restart"],
+  ["?", "this help"],
+]
+
+function KeyHelp(props: { closable: boolean; onDone: () => void }) {
+  const rows = props.closable ? [...KEYS, ["Esc  q", "close the reader"] as const] : KEYS
+  return (
+    <div class="cr-help">
+      <h2 id="cr-settings-h" tabIndex={-1}>
+        Keys
+      </h2>
+      <table class="cr-keys">
+        <tbody>
+          <For each={rows}>
+            {([k, what]) => (
+              <tr>
+                <th scope="row">{k}</th>
+                <td>{what}</td>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+      <p class="cr-note">
+        Touch: hold the word to read, tap to keep going, drag up or down for speed and sideways by sentence. Drag the map on the right to
+        move through the document.
+      </p>
+      <button type="button" class="cr-primary" onClick={props.onDone}>
+        Back to reading
+      </button>
     </div>
   )
 }

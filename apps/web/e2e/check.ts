@@ -77,6 +77,8 @@ function assert(condition: unknown, message: string): asserts condition {
 async function shot(page: Page, name: string): Promise<void> {
   if (!shots) return
   mkdirSync(shots, { recursive: true })
+  // Let fades settle (chrome comes back 450 ms after a pause).
+  await page.waitForTimeout(500)
   await page.screenshot({ path: join(shots, `${name}.png`) })
 }
 
@@ -104,8 +106,17 @@ async function noHorizontalScroll(page: Page): Promise<string> {
 }
 
 async function closeReader(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Close the reader" }).click()
+  await page.keyboard.press("Escape")
   await page.locator(".clench-reader").waitFor({ state: "detached" })
+}
+
+/** Whether the reader is playing, from its root's state attribute. */
+async function isPlaying(page: Page): Promise<boolean> {
+  return page.locator(".clench-reader").evaluate((el) => (el as HTMLElement).dataset.playing !== undefined)
+}
+
+async function wordIndex(page: Page): Promise<number> {
+  return Number(await page.locator(".clench-reader .cr-word").getAttribute("data-index"))
 }
 
 async function run(browser: Browser, base: string): Promise<void> {
@@ -133,12 +144,17 @@ async function run(browser: Browser, base: string): Promise<void> {
     assert(/1,815 words/.test(text), `word count missing: ${text}`)
     assert(text.includes("not read: 1 caption"), `not-read line missing: ${text}`)
     await shot(page, "02-ready")
-    return text.match(/1,815 words[^·]*· [^n]*/)?.[0]?.trim()
+    return text.match(/1,815 words.*?wpm/)?.[0]?.trim()
   })
 
   let pivotSpread = 0
-  await check("plays: words advance and pivot letters share an x-coordinate", async () => {
-    await page.getByRole("button", { name: "Start reading" }).click()
+  await check("Read now opens the reader paused; a tap of Space keeps reading and the pivot stays put", async () => {
+    await page.getByRole("button", { name: /Read now/ }).click()
+    await page.locator(".clench-reader .cr-surface").waitFor()
+    assert(!(await isPlaying(page)), "playing before any key")
+    await page.locator(".clench-reader .cr-sentence").waitFor()
+    await shot(page, "03-paused")
+    await page.keyboard.press(" ")
     const samples: Array<{ index: number; x: number; word: string }> = []
     const end = Date.now() + 3000
     while (Date.now() < end) {
@@ -156,49 +172,143 @@ async function run(browser: Browser, base: string): Promise<void> {
     const xs = samples.map((s) => s.x)
     pivotSpread = Math.max(...xs) - Math.min(...xs)
     assert(pivotSpread <= 1, `pivot centres spread over ${pivotSpread.toFixed(2)}px`)
-    await shot(page, "03-reading")
+    const centre = await page.evaluate(() => window.innerWidth / 2)
+    assert(Math.abs(xs[0]! - centre) <= 1, `pivot at ${xs[0]} but the centre is ${centre}`)
+    await shot(page, "04-reading")
     return `${indices.size} words, last index ${Math.max(...indices)}, pivot spread ${pivotSpread.toFixed(2)}px, words like "${samples.at(-1)!.word}"`
   })
 
-  await check("space pauses and shows the paragraph with the word marked", async () => {
+  await check("the next tap of Space pauses and shows the sentence with the word in ink", async () => {
     await page.keyboard.press(" ")
-    const mark = page.locator(".clench-reader .cr-context mark")
-    await mark.waitFor()
-    const marked = (await mark.innerText()).trim()
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing === undefined)
+    const current = ((await page.locator(".clench-reader .cr-sentence .cr-current").textContent()) ?? "").trim()
     const word = ((await page.locator(".clench-reader .cr-word").textContent()) ?? "").trim()
-    assert(marked === word, `marked "${marked}" but showing "${word}"`)
-    const paragraph = await page.locator(".clench-reader .cr-context p").innerText()
-    assert(paragraph.length > marked.length, "no surrounding paragraph")
-    await shot(page, "04-paused")
-    return `"${marked}" in a ${paragraph.length}-character paragraph`
+    assert(current === word, `sentence marks "${current}" but showing "${word}"`)
+    const sentence = (await page.locator(".clench-reader .cr-sentence").textContent()) ?? ""
+    assert(sentence.length > current.length, "no surrounding sentence")
+    return `"${current}" in a ${sentence.length}-character sentence`
   })
 
-  await check("space on a focused button toggles once", async () => {
-    await page.getByRole("button", { name: "Play" }).focus()
+  await check("holding Space reads and letting go pauses", async () => {
+    const before = await wordIndex(page)
+    await page.keyboard.down(" ")
+    await page.waitForTimeout(800)
+    assert(await isPlaying(page), "not playing while Space is held")
+    await page.keyboard.up(" ")
+    await page.waitForTimeout(50)
+    assert(!(await isPlaying(page)), "still playing after Space was released")
+    const after = await wordIndex(page)
+    assert(after > before, `index ${before} -> ${after}`)
+    return `${after - before} words while held`
+  })
+
+  await check("holding the mouse button reads, dragging up raises the speed on the tape", async () => {
+    const surface = await page.locator(".clench-reader .cr-surface").boundingBox()
+    assert(surface, "no surface")
+    const x = surface.x + surface.width / 2
+    const y = surface.y + surface.height / 2
+    const wpm = () => page.locator(".clench-reader .cr-dial-value b").innerText().then(Number)
+    const start = await wpm()
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.waitForTimeout(400)
+    assert(await isPlaying(page), "not playing while the button is held")
+    await page.mouse.move(x, y - 30, { steps: 5 })
+    const shown = await page.locator(".clench-reader .cr-dial[data-shown]").count()
+    const raised = await wpm()
+    await page.mouse.up()
+    await page.waitForTimeout(50)
+    assert(!(await isPlaying(page)), "still playing after the button was released")
+    assert(shown === 1, "speed tape not shown during the drag")
+    assert(raised === start + 60, `speed ${start} -> ${raised}, expected +60`)
+    return `${start} -> ${raised} wpm`
+  })
+
+  await check("arrow keys change speed by 10 and step by sentence with the strip", async () => {
+    const wpm = () => page.locator(".clench-reader .cr-dial-value b").innerText().then(Number)
+    const start = await wpm()
+    await page.keyboard.press("ArrowDown")
+    assert((await wpm()) === start - 10, "ArrowDown did not slow by 10")
+    await page.keyboard.press("ArrowUp")
+    const label = page.locator(".clench-reader .cr-strip-label")
+    const before = await wordIndex(page)
+    await page.keyboard.press("ArrowRight")
+    await page.locator(".clench-reader .cr-strip[data-shown]").waitFor()
+    assert((await wordIndex(page)) > before, "ArrowRight did not move forward")
+    await shot(page, "05-speed-and-strip")
+    return (await label.innerText()).trim()
+  })
+
+  await check("the document map shows the section and percent on hover and goes there on click", async () => {
+    const map = page.getByRole("slider", { name: /Document map/ })
+    const box = await map.boundingBox()
+    assert(box, "no map")
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.75)
+    const bubble = page.locator(".clench-reader .cr-bubble")
+    await bubble.waitFor()
+    const text = (await bubble.innerText()).replace(/\s+/g, " ")
+    assert(/\d+%$/.test(text), `bubble was "${text}"`)
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.75)
+    const value = Number(await map.getAttribute("aria-valuenow"))
+    assert(value >= 60, `map at ${value}% after clicking three quarters down`)
+    await page.mouse.move(box.x - 300, box.y + 20)
+    await page.keyboard.press("0")
+    return `${text}; now ${value}%`
+  })
+
+  await check("Space on a focused control activates it instead of reading", async () => {
+    await page.getByRole("button", { name: "Settings" }).focus()
     await page.keyboard.press(" ")
-    await page.waitForTimeout(150)
-    const playing = await page.getByRole("button", { name: "Pause" }).count()
-    assert(playing === 1, "expected playback after one press")
-    await page.keyboard.press(" ")
+    const dialog = page.getByRole("dialog", { name: "Settings" })
+    await dialog.waitFor()
+    assert(!(await isPlaying(page)), "Space on the Settings button started reading")
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "detached" })
+    const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+    assert(focused === "Settings", `focus went to ${focused}`)
   })
 
   await check("hiding the tab pauses", async () => {
+    await page.locator(".clench-reader .cr-surface").focus()
     await page.keyboard.press(" ")
-    await page.getByRole("button", { name: "Pause" }).waitFor()
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing !== undefined)
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" })
       document.dispatchEvent(new Event("visibilitychange"))
     })
-    await page.getByRole("button", { name: "Play" }).waitFor({ timeout: 2000 })
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing === undefined, null, { timeout: 2000 })
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
     })
   })
 
   await check("q closes the reader", async () => {
-    await page.locator(".clench-reader").focus()
+    await page.locator(".clench-reader .cr-surface").focus()
     await page.keyboard.press("q")
     await page.locator(".clench-reader").waitFor({ state: "detached" })
+  })
+
+  await check("Esc closes the reader from the capture card", async () => {
+    await pasteAndRead(page, fixture)
+    await closeReader(page)
+  })
+
+  await check("the page and the reader use the bundled IBM Plex, served from this origin", async () => {
+    const fonts = await page.evaluate(async () => {
+      await document.fonts.ready
+      return { sans: document.fonts.check('16px "IBM Plex Sans"'), mono: document.fonts.check('16px "IBM Plex Mono"') }
+    })
+    assert(fonts.sans && fonts.mono, JSON.stringify(fonts))
+    const loaded = await page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((e) => e.name)
+        .filter((n) => n.endsWith(".woff2"))
+        .map((n) => ({ name: n.split("/").pop(), local: new URL(n).origin === location.origin })),
+    )
+    assert(loaded.length > 0 && loaded.every((f) => f.local), `font files: ${JSON.stringify(loaded)}`)
+    const licence = await page.evaluate(async () => (await fetch("fonts/OFL.txt")).text())
+    assert(licence.includes("SIL OPEN FONT LICENSE"), "no OFL next to the fonts")
   })
 
   await check("picking the file reads it the same way", async () => {
@@ -250,17 +360,42 @@ async function run(browser: Browser, base: string): Promise<void> {
     assert(text.includes("9 words"), text)
   })
 
-  await check("dark theme toggle", async () => {
+  await check("settings: Dark and a theme apply to the page and the reader, and persist", async () => {
     await page.goto(base)
     await engineReady(page)
-    await page.getByRole("button", { name: /Change theme/ }).click()
-    await page.getByRole("button", { name: /Change theme/ }).click()
-    const theme = await page.evaluate(() => document.documentElement.dataset.theme)
-    assert(theme === "dark", `theme is ${theme}`)
+    await page.getByRole("button", { name: "Settings" }).click()
+    const dialog = page.getByRole("dialog", { name: "Settings" })
+    await dialog.getByRole("group", { name: "Appearance" }).getByRole("button", { name: "Dark" }).click()
+    await dialog.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Harbor" }).click()
+    const appearance = await page.evaluate(() => document.documentElement.dataset.appearance)
+    assert(appearance === "dark", `appearance is ${appearance}`)
+    const bg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--cr-bg").trim())
+    assert(bg === "#141A26", `background token ${bg}`)
+    await shot(page, "07-settings-dark")
+    await dialog.getByRole("button", { name: "Done" }).click()
+    await page.reload()
+    await engineReady(page)
+    assert((await page.evaluate(() => document.documentElement.dataset.appearance)) === "dark", "dark did not persist")
+    await page.getByRole("button", { name: "Settings" }).click()
+    await page.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Ember" }).click()
+    await page.keyboard.press("Escape")
     await pasteAndRead(page, fixture)
-    await shot(page, "06-dark-ready")
+    const reader = await page.locator(".clench-reader").evaluate((el) => ({ a: (el as HTMLElement).dataset.appearance, bg: getComputedStyle(el).backgroundColor }))
+    assert(reader.a === "dark" && reader.bg === "rgb(15, 15, 16)", JSON.stringify(reader))
+    await shot(page, "08-dark-capture")
+    await page.getByRole("button", { name: /Read now/ }).click()
+    await page.locator(".clench-reader .cr-sentence").waitFor()
+    await shot(page, "09-dark-paused")
+    await page.keyboard.press("ArrowUp")
+    await page.keyboard.press("ArrowRight")
+    await page.waitForTimeout(200)
+    await shot(page, "10-dark-speed-and-strip")
+    await page.getByRole("button", { name: "Settings" }).click()
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("group", { name: "Appearance" }).getByRole("button", { name: "System" }).click()
+    const back = await page.locator(".clench-reader").evaluate((el) => (el as HTMLElement).dataset.appearance)
+    assert(back === "light", `reader appearance after System is ${back}`)
+    await page.keyboard.press("Escape")
     await closeReader(page)
-    await page.getByRole("button", { name: /Change theme/ }).click()
   })
 
   await check("offline reload works after the first visit", async () => {
@@ -292,21 +427,33 @@ async function run(browser: Browser, base: string): Promise<void> {
   for (const width of [375, 320]) {
     const mobile = await browser.newContext({ viewport: { width, height: 812 }, hasTouch: true, isMobile: true, colorScheme: "dark" })
     const m = await mobile.newPage()
-    await check(`mobile ${width}×812: no horizontal scroll on input, ready, reading and paused`, async () => {
+    await check(`mobile ${width}×812: no horizontal scroll on input, capture card, reading and paused; tap to read and to pause`, async () => {
       await m.goto(base)
       await engineReady(m)
       const a = await noHorizontalScroll(m)
-      if (width === 375) await shot(m, "07-mobile-input")
+      if (width === 375) await shot(m, "11-mobile-input")
       await pasteAndRead(m, fixture)
       await noHorizontalScroll(m)
-      if (width === 375) await shot(m, "08-mobile-ready")
-      await m.getByRole("button", { name: "Start reading" }).tap()
+      if (width === 375) await shot(m, "12-mobile-capture")
+      await m.getByRole("button", { name: /Read now/ }).tap()
+      await m.locator(".clench-reader .cr-surface").waitFor()
+      if (width === 375) await shot(m, "13-mobile-paused")
+      await m.locator(".clench-reader .cr-surface").tap()
       await m.waitForTimeout(1500)
+      assert(await isPlaying(m), "a tap did not keep reading")
       await noHorizontalScroll(m)
-      await m.locator(".clench-reader .cr-stage").tap()
-      await m.locator(".clench-reader .cr-context mark").waitFor()
+      if (width === 375) await shot(m, "14-mobile-reading")
+      await m.locator(".clench-reader .cr-surface").tap()
+      await m.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing === undefined)
+      await m.locator(".clench-reader .cr-sentence").waitFor()
       await noHorizontalScroll(m)
-      if (width === 375) await shot(m, "09-mobile-paused")
+      const targets = await m.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>(".clench-reader button, .clench-reader [role=slider]"))
+          .filter((b) => b.offsetParent !== null)
+          .map((b) => ({ name: b.getAttribute("aria-label") ?? b.textContent, w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height }))
+          .filter((b) => b.w < 44 || b.h < 44),
+      )
+      assert(targets.length === 0, `touch targets under 44px: ${JSON.stringify(targets)}`)
       return a
     })
     await mobile.close()

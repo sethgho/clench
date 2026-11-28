@@ -147,9 +147,26 @@ is sent anywhere, and it works offline after the first visit.
   appear as a share target. Firefox and Safari, including every browser on
   iOS, do not support web share targets.
 
-Keys are the terminal reader's (no ctrl-z; `q` closes the reader). On touch
-screens, tap the word to play or pause and swipe for the next or previous
-sentence. Speed and theme are remembered in this browser.
+The web reader and the Chrome extension share the Apple app's design and
+reading model (`packages/reader-web`). A document opens on a card with its
+title, site, a map of its shape, sections and minutes; **Read now** (Return)
+opens the reader, paused.
+
+| Desktop | Touch | Action |
+|---|---|---|
+| hold Space or the mouse button | press and hold | read while held |
+| tap Space, Return | tap | keep reading; tap again to stop |
+| ↑ ↓ (`k` `j`), scroll | drag up or down | speed (10 per key, 5 per scroll step), on the speed tape |
+| ← → (`h` `l`) | drag sideways | previous / next sentence, on the sentence strip |
+| point at the map, click | drag on the map | see the section and percent; go there |
+| Esc, `q` | the ⌄ button | close the reader |
+
+The terminal reader's other keys still work (`[` `]` paragraphs, `,` `.`
+words, `0`–`9` tenths, `r` restart, `?` help). Settings (appearance, the
+four themes, touch mode, space bar, word size, speed tape side, starting
+speed) are kept in this browser; the extension keeps its own in
+`chrome.storage.local`. IBM Plex is bundled (OFL, `packages/reader-web/fonts`),
+so nothing is loaded from a font service.
 
 ## Architecture
 

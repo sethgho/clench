@@ -2,13 +2,26 @@
 // local pages. Needs `bun run ext:build:e2e` first (`bun run ext:e2e` does both)
 // and Playwright's Chromium (`node_modules/.bin/playwright-core install chromium`).
 import { createServer, type Server } from "node:http"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { chromium, type BrowserContext, type Frame, type Page, type Worker } from "playwright-core"
 
 const root = join(import.meta.dirname, "../../..")
 const extensionDir = join(import.meta.dirname, "../dist-e2e")
+const shotsDir = (() => {
+  const i = process.argv.indexOf("--shots")
+  return i >= 0 ? process.argv[i + 1] : undefined
+})()
+
+async function shot(page: Page, name: string): Promise<void> {
+  if (!shotsDir) return
+  mkdirSync(shotsDir, { recursive: true })
+  // Let fades settle (chrome comes back 450 ms after a pause).
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: join(shotsDir, `${name}.png`) })
+}
+
 const truth: Record<string, { start: string }> = JSON.parse(readFileSync(join(root, "fixtures/truth.json"), "utf8"))
 
 const ARTICLE = [
@@ -205,14 +218,90 @@ async function main(): Promise<void> {
       await trigger()
       const frame = await readerFrame(page)
       await frame.waitForSelector(".cr-title")
-      await page.keyboard.press("Space")
+      await page.keyboard.press("Enter")
       await firstWord(frame)
-      await page.keyboard.press("Space")
-      await frame.waitForSelector(".cr-context")
-      const context = squash((await frame.textContent(".cr-context")) ?? "")
       const start = squash(truth["05-static-matklad"]?.start ?? "")
-      assert(start && context.includes(start), `paragraph did not contain the article's first sentence: ${context.slice(0, 120)}`)
+      // The first sentence of the article, after at most a heading or two.
+      const seen: string[] = []
+      for (let i = 0; i < 4; i++) {
+        await frame.waitForSelector(".cr-sentence")
+        seen.push(squash((await frame.textContent(".cr-sentence")) ?? ""))
+        if (start && seen.at(-1)!.includes(start)) break
+        await page.keyboard.press("ArrowRight")
+      }
+      assert(start && seen.at(-1)!.includes(start), `no sentence held the article's first sentence: ${seen.join(" | ").slice(0, 200)}`)
       await page.keyboard.press("Escape")
+      await page.close()
+    })
+
+    await check("the capture card shows the engine's map, sections and minutes over the dimmed page", async () => {
+      const page = await open("/fixture/05-static-matklad.html")
+      await trigger()
+      const frame = await readerFrame(page)
+      await frame.waitForSelector(".cr-card")
+      const card = await frame.evaluate(() => ({
+        ticks: document.querySelectorAll(".cr-barcode > span").length,
+        facts: document.querySelector(".cr-facts")?.textContent ?? "",
+        backdrop: document.querySelector<HTMLElement>(".clench-reader")?.dataset.backdrop,
+        bg: getComputedStyle(document.querySelector(".clench-reader")!).backgroundColor,
+        focused: document.activeElement?.textContent ?? "",
+      }))
+      assert(card.ticks > 3, `${card.ticks} map ticks`)
+      assert(/\d[\d,]* words/.test(card.facts) && /\d+ min at \d+ wpm/.test(card.facts), card.facts)
+      assert(card.backdrop === "page" && /rgba\(.*0\.55\)/.test(card.bg), `backdrop ${card.backdrop} ${card.bg}`)
+      assert(card.focused.startsWith("Read now"), `focus on ${card.focused}`)
+      await shot(page, "ext-01-capture")
+      await page.keyboard.press("Enter")
+      await frame.waitForSelector(".cr-surface")
+      await frame.waitForSelector(".cr-sentence")
+      await shot(page, "ext-02-paused")
+      await page.keyboard.down(" ")
+      await page.waitForTimeout(700)
+      const playing = await frame.evaluate(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing !== undefined)
+      await shot(page, "ext-03-reading")
+      await page.keyboard.up(" ")
+      await page.waitForTimeout(50)
+      const after = await frame.evaluate(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing !== undefined)
+      assert(playing && !after, `held Space: playing ${playing}, after release ${after}`)
+      await page.keyboard.press("ArrowUp")
+      await page.keyboard.press("ArrowRight")
+      await frame.waitForSelector(".cr-strip[data-shown]")
+      await shot(page, "ext-04-speed-and-strip")
+      await page.keyboard.press("Escape")
+      await page.close()
+      return card.facts.trim()
+    })
+
+    await check("settings changed in the reader are kept in chrome.storage.local", async () => {
+      const page = await open("/spa.html")
+      await page.waitForFunction(() => document.querySelector("article"))
+      await trigger()
+      const frame = await readerFrame(page)
+      await frame.waitForSelector(".cr-card")
+      await page.keyboard.press("Enter")
+      await frame.getByRole("button", { name: "Settings" }).click()
+      const dialog = frame.getByRole("dialog", { name: "Settings" })
+      await dialog.getByRole("group", { name: "Appearance" }).getByRole("button", { name: "Dark" }).click()
+      await dialog.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Sage" }).click()
+      await shot(page, "ext-05-settings")
+      await page.keyboard.press("Escape")
+      await frame.waitForSelector("[role=dialog]", { state: "detached" })
+      const stored = await worker.evaluate(() => chrome.storage.local.get("preferences"))
+      const prefs = stored.preferences as { appearance?: string; theme?: string } | undefined
+      assert(prefs?.appearance === "dark" && prefs.theme === "sage", JSON.stringify(stored))
+      await shot(page, "ext-06-dark-paused")
+      await page.keyboard.press("Escape")
+      await readerFrameGone(page)
+      const again = await open("/spa.html")
+      await again.waitForFunction(() => document.querySelector("article"))
+      await trigger()
+      const next = await readerFrame(again)
+      await next.waitForSelector(".cr-card")
+      const appearance = await next.evaluate(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.appearance)
+      assert(appearance === "dark", `a new reader opened ${appearance}`)
+      await worker.evaluate(() => chrome.storage.local.clear())
+      await again.keyboard.press("Escape")
+      await again.close()
       await page.close()
     })
 

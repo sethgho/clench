@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { defineConfig, type Plugin } from "vite"
 import solid from "vite-plugin-solid"
+import { fontLicence } from "../../packages/reader-web/vite-fonts.ts"
 
 const here = import.meta.dirname
 
@@ -63,7 +64,7 @@ export default defineConfig({
     __CLENCH_VERSION__: JSON.stringify(version),
     __CLENCH_COMMIT__: JSON.stringify(process.env.CLENCH_GIT_COMMIT ?? gitCommit()),
   },
-  plugins: [solid(), serviceWorker()],
+  plugins: [solid(), fontLicence(), serviceWorker()],
   build: {
     outDir: "dist",
     emptyOutDir: true,

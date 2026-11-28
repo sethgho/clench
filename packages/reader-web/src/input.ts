@@ -1,4 +1,5 @@
 import { actionFor, type Action } from "@clench/host"
+import { KEY_WPM_STEP } from "./controller"
 
 /** The fields of a browser `KeyboardEvent` the reader looks at. */
 export interface BrowserKey {
@@ -7,6 +8,7 @@ export interface BrowserKey {
   metaKey: boolean
   altKey: boolean
   shiftKey: boolean
+  repeat?: boolean
 }
 
 const NAMES: Record<string, string> = {
@@ -29,33 +31,50 @@ export function actionForKey(event: BrowserKey): Action | undefined {
   return actionFor({ name, sequence: event.key.length === 1 ? event.key : "", ctrl: false, meta: false, shift: event.shiftKey })
 }
 
-/** Movement under this many CSS pixels, both ways, is a tap. */
-export const TAP_SLOP = 12
-/** A swipe must travel this far horizontally… */
-export const SWIPE_MIN = 48
-/** …in at most this long. */
-export const SWIPE_MAX_MS = 800
-
-export type Gesture = "tap" | "swipeLeft" | "swipeRight"
+/** What a key does in the reader, on top of the terminal key map. */
+export type ReaderKey =
+  /** Space went down: read while held (or toggle, by the setting). */
+  | { type: "spaceDown" }
+  | { type: "spaceUp" }
+  /** A held key repeating: swallow it. */
+  | { type: "repeat" }
+  /** ↑ ↓ (k j): change speed and show the speed tape. */
+  | { type: "wpm"; delta: number }
+  /** ← → (h l): move by sentence and show the sentence strip. */
+  | { type: "sentence"; delta: 1 | -1 }
+  /** Return: Read now on the capture card, start or stop while reading. */
+  | { type: "enter" }
+  /** Esc: close an overlay, else leave the reader. */
+  | { type: "escape" }
+  | { type: "action"; action: Action }
 
 /**
- * Classifies a pointer gesture from its displacement and duration. A swipe
- * is mostly horizontal; anything else (a scroll, a long drag) is ignored.
+ * Classifies a key event for the reader, as on the Mac: hold Space to read,
+ * ↑ ↓ for speed, ← → by sentence, Esc to leave. The terminal reader's other
+ * keys (paragraphs, words, tenths, restart, help, q) keep working.
  */
-export function classifyGesture(dx: number, dy: number, ms: number): Gesture | undefined {
-  if (Math.abs(dx) < TAP_SLOP && Math.abs(dy) < TAP_SLOP) return ms < SWIPE_MAX_MS ? "tap" : undefined
-  if (ms > SWIPE_MAX_MS || Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy) * 1.5) return undefined
-  return dx < 0 ? "swipeLeft" : "swipeRight"
-}
-
-/** Swiping left moves forward, as when turning a page. */
-export function actionForGesture(gesture: Gesture): Action {
-  switch (gesture) {
-    case "tap":
-      return { type: "toggle" }
-    case "swipeLeft":
-      return { type: "nextSentence" }
-    case "swipeRight":
-      return { type: "prevSentence" }
+export function readerKey(event: BrowserKey, phase: "down" | "up"): ReaderKey | undefined {
+  if (event.ctrlKey || event.metaKey || event.altKey) return undefined
+  if (phase === "up") return event.key === " " ? { type: "spaceUp" } : undefined
+  if (event.key === " ") return event.repeat ? { type: "repeat" } : { type: "spaceDown" }
+  if (event.key === "Enter") return event.repeat ? { type: "repeat" } : { type: "enter" }
+  if (event.key === "Escape") return { type: "escape" }
+  if (!event.shiftKey) {
+    switch (event.key) {
+      case "ArrowUp":
+      case "k":
+        return { type: "wpm", delta: KEY_WPM_STEP }
+      case "ArrowDown":
+      case "j":
+        return { type: "wpm", delta: -KEY_WPM_STEP }
+      case "ArrowLeft":
+      case "h":
+        return { type: "sentence", delta: -1 }
+      case "ArrowRight":
+      case "l":
+        return { type: "sentence", delta: 1 }
+    }
   }
+  const action = actionForKey(event)
+  return action ? { type: "action", action } : undefined
 }
