@@ -4,9 +4,10 @@ import type { Document, Frame } from "@clench/host/engine-types"
 import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, type Accessor, type JSX } from "solid-js"
 import type { ReaderController, ReaderState } from "./controller"
 import { ReadingGesture, SpeedScale, type GestureEffect } from "./gesture"
+import { bindingLabel, type KeyBinding, type KeyBindings } from "./bindings"
 import { readerKey } from "./input"
 import { minutes, sectionsLabel, speedLine } from "./labels"
-import { paletteFor, isDark, WORD_SIZE_PX, type Preferences } from "./preferences"
+import { paletteFor, isDark, touchModeFor, WORD_SIZE_PX, type Preferences } from "./preferences"
 import { SettingsPanel } from "./settings"
 import { applyPalette } from "./theme"
 
@@ -147,10 +148,12 @@ export function ReaderView(props: ViewProps) {
   onCleanup(() => clearTimeout(fadeTimer))
 
   // Gestures: one machine for the pointer, one for the space bar.
-  const gesture = new ReadingGesture({ touch: props.prefs().touch })
-  const spaceGesture = new ReadingGesture({ touch: "either" })
+  const gesture = new ReadingGesture({ touch: touchModeFor(props.prefs().readingControl) })
+  const spaceGesture = new ReadingGesture({ touch: touchModeFor(props.prefs().readingControl) })
   createEffect(() => {
-    gesture.config = { ...gesture.config, touch: props.prefs().touch }
+    const touch = touchModeFor(props.prefs().readingControl)
+    gesture.config = { ...gesture.config, touch }
+    spaceGesture.config = { ...spaceGesture.config, touch }
   })
   createEffect(
     on(playing, (p) => {
@@ -228,11 +231,16 @@ export function ReaderView(props: ViewProps) {
   }
   const close = () => controller.act({ type: "quit" })
 
-  // Keys, as on the Mac: hold Space, ↑ ↓ speed, ← → sentence, Esc leaves.
+  // Keys, as on the Mac by default: hold Space, ↑ ↓ speed, ← → sentence, Esc leaves.
+  const keys = () => props.prefs().keys
   const onKeyDown = (event: KeyboardEvent) => {
     if (isFormField(event.target)) return
-    const key = readerKey(event, "down")
-    if (!key) return
+    const key = readerKey(event, "down", keys())
+    if (!key) {
+      // An unbound Space or Return must not fall through to the surface button's own activation.
+      if (event.target === surface && (event.key === " " || event.key === "Enter")) event.preventDefault()
+      return
+    }
     const s = state()
     if (s.overlay) {
       if (key.type === "escape" || (key.type === "action" && key.action.type === "help" && s.overlay === "help")) {
@@ -267,8 +275,7 @@ export function ReaderView(props: ViewProps) {
     }
     switch (key.type) {
       case "spaceDown":
-        if (props.prefs().spaceBar === "toggle") controller.act({ type: "toggle" })
-        else apply(spaceGesture.down(0, 0, event.timeStamp, playing(), frame().wpm))
+        apply(spaceGesture.down(0, 0, event.timeStamp, playing(), frame().wpm))
         return
       case "enter":
         controller.act({ type: "toggle" })
@@ -287,7 +294,8 @@ export function ReaderView(props: ViewProps) {
     }
   }
   const onKeyUp = (event: KeyboardEvent) => {
-    if (readerKey(event, "up")?.type !== "spaceUp" || !spaceGesture.pressed) return
+    if (event.target === surface && event.key === " ") event.preventDefault()
+    if (readerKey(event, "up", keys())?.type !== "spaceUp" || !spaceGesture.pressed) return
     event.preventDefault()
     apply(spaceGesture.up(event.timeStamp))
   }
@@ -341,14 +349,14 @@ export function ReaderView(props: ViewProps) {
 
   const surfaceLabel = () =>
     touch()
-      ? "Hold to read, or tap to keep reading. Drag up or down to change speed, sideways to move by sentence."
-      : "Hold Space or the mouse button to read. Scroll or use the up and down arrows to change speed."
+      ? `Hold to read${props.prefs().readingControl === "holdOrTap" ? ", or tap to keep reading" : ""}. Drag up or down to change speed, sideways to move by sentence.`
+      : `Hold ${bindingLabel(keys().read)} or the mouse button to read. Scroll or use ${bindingLabel(keys().faster)} and ${bindingLabel(keys().slower)} to change speed.`
 
   return (
     <>
       <Switch>
         <Match when={state().view === "ready"}>
-          <CaptureCard doc={props.doc} controller={controller} state={state()} touch={touch()} onClose={close} />
+          <CaptureCard doc={props.doc} controller={controller} state={state()} touch={touch()} prefs={props.prefs()} onClose={close} />
         </Match>
         <Match when={state().view === "finished"}>
           <EndOfItem doc={props.doc} controller={controller} state={state()} onClose={close} />
@@ -400,7 +408,7 @@ export function ReaderView(props: ViewProps) {
         <Overlay onDismiss={closeOverlay}>
           <Show
             when={state().overlay === "settings"}
-            fallback={<KeyHelp closable={controller.closable} onDone={closeOverlay} />}
+            fallback={<KeyHelp closable={controller.closable} keys={keys()} control={props.prefs().readingControl} onDone={closeOverlay} />}
           >
             <SettingsPanel prefs={props.prefs} onChange={props.onPrefsChange} onDone={closeOverlay} headingId="cr-settings-h" />
           </Show>
@@ -464,18 +472,21 @@ function SentenceText(props: { state: ReaderState; wide: boolean; height: number
   )
 }
 
+function Keycap(props: { binding: KeyBinding }) {
+  return <span class="cr-keycap">{bindingLabel(props.binding)}</span>
+}
+
 function Hints(props: { state: ReaderState; touch: boolean; prefs: Preferences; closable: boolean }) {
   const line = () => speedLine(props.state.frame.wpm, props.state.remainingMs)
   const touchHint = () => {
-    switch (props.prefs.touch) {
-      case "either":
+    switch (props.prefs.readingControl) {
+      case "holdOrTap":
         return "Hold to read, or tap to keep going"
       case "hold":
         return "Hold to read"
-      case "tap":
-        return "Tap to read, tap again to stop"
     }
   }
+  const keys = () => props.prefs.keys
   return (
     <div class="cr-hints cr-chrome" aria-hidden="true">
       <Show
@@ -488,23 +499,24 @@ function Hints(props: { state: ReaderState; touch: boolean; prefs: Preferences; 
         }
       >
         <div class="cr-hint-main">
-          <Show when={props.prefs.spaceBar === "hold"} fallback={<>Press <span class="cr-keycap">Space</span> to start and stop</>}>
-            Hold <span class="cr-keycap">Space</span> to read
+          Hold <Keycap binding={keys().read} /> to read
+          <Show when={props.prefs.readingControl === "holdOrTap"}>
+            <span>or tap to keep going</span>
           </Show>
         </div>
         <div class="cr-hint-sub">
           <span>Scroll up for faster, down for slower</span>
           <span>
-            <span class="cr-keycap">←</span>
-            <span class="cr-keycap">→</span> sentence
+            <Keycap binding={keys().prevSentence} />
+            <Keycap binding={keys().nextSentence} /> sentence
           </span>
           <Show when={props.closable}>
             <span>
-              <span class="cr-keycap">Esc</span> leave
+              <Keycap binding={keys().close} /> leave
             </span>
           </Show>
           <span>
-            <span class="cr-keycap">?</span> keys
+            <Keycap binding={keys().help} /> keys
           </span>
         </div>
       </Show>
@@ -737,7 +749,21 @@ function DocumentMap(props: {
   )
 }
 
-function CaptureCard(props: { doc: Document; controller: ReaderController; state: ReaderState; touch: boolean; onClose: () => void }) {
+function captureNote(touch: boolean, prefs: Preferences): string {
+  const tap = prefs.readingControl === "holdOrTap"
+  if (touch) return tap ? "Then hold the word to read, or tap to keep going." : "Then hold the word to read."
+  const read = bindingLabel(prefs.keys.read)
+  return tap ? `Then hold ${read} to read, or tap it to keep going.` : `Then hold ${read} to read.`
+}
+
+function CaptureCard(props: {
+  doc: Document
+  controller: ReaderController
+  state: ReaderState
+  touch: boolean
+  prefs: Preferences
+  onClose: () => void
+}) {
   const controller = props.controller
   const omitted = notRead(controller.session.omitted())
   const warn = warnings(props.doc).join(" ")
@@ -778,17 +804,17 @@ function CaptureCard(props: { doc: Document; controller: ReaderController; state
         </Show>
         <div class="cr-actions">
           <button type="button" class="cr-primary" ref={readNow} onClick={() => controller.open()}>
-            Read now <span class="cr-mono" aria-hidden="true">Return</span>
+            Read now <span class="cr-mono" aria-hidden="true">{bindingLabel(props.prefs.keys.toggle)}</span>
           </button>
           <Show when={controller.closable}>
             <button type="button" class="cr-secondary" onClick={props.onClose}>
-              Close <span class="cr-mono" aria-hidden="true">Esc</span>
+              Close <span class="cr-mono" aria-hidden="true">{bindingLabel(props.prefs.keys.close)}</span>
             </button>
           </Show>
         </div>
         <p class="cr-note">
-          {props.touch ? "Then hold the word to read, or tap to keep going." : "Then hold Space to read, or tap it to keep going."}
-          {controller.closable ? " Esc closes the reader." : ""}
+          {captureNote(props.touch, props.prefs)}
+          {controller.closable ? ` ${bindingLabel(props.prefs.keys.close)} closes the reader.` : ""}
         </p>
       </section>
     </div>
@@ -861,20 +887,25 @@ function Overlay(props: { onDismiss: () => void; children: JSX.Element }) {
   )
 }
 
-const KEYS: ReadonlyArray<readonly [string, string]> = [
-  ["Space", "hold to read; tap to keep reading, tap again to stop"],
-  ["Return", "start or stop"],
-  ["← →  h l", "previous / next sentence"],
-  ["↑ ↓  k j", "faster / slower (10 wpm); scrolling changes it by 5"],
-  ["[  ]  ⇧←  ⇧→", "previous / next paragraph"],
-  [",  .", "back / forward one word"],
-  ["0 – 9", "jump to that tenth"],
-  ["r", "restart"],
-  ["?", "this help"],
-]
+function keyRows(keys: KeyBindings, control: Preferences["readingControl"], closable: boolean): Array<readonly [string, string]> {
+  const k = (action: keyof KeyBindings) => bindingLabel(keys[action])
+  const rows: Array<readonly [string, string]> = [
+    [k("read"), control === "holdOrTap" ? "hold to read; tap to keep reading, tap again to stop" : "hold to read"],
+    [k("toggle"), "start or stop"],
+    [`${k("prevSentence")}  ${k("nextSentence")}`, "previous / next sentence"],
+    [`${k("faster")}  ${k("slower")}`, "faster / slower (10 wpm); scrolling changes it by 5"],
+    [`${k("prevParagraph")}  ${k("nextParagraph")}`, "previous / next paragraph"],
+    [`${k("stepBack")}  ${k("stepForward")}`, "back / forward one word"],
+    ["0 – 9", "jump to that tenth"],
+    [k("restart"), "restart"],
+    [k("help"), "this help"],
+  ]
+  if (closable) rows.push([k("close"), "close the reader"])
+  return rows
+}
 
-function KeyHelp(props: { closable: boolean; onDone: () => void }) {
-  const rows = props.closable ? [...KEYS, ["Esc  q", "close the reader"] as const] : KEYS
+function KeyHelp(props: { closable: boolean; keys: KeyBindings; control: Preferences["readingControl"]; onDone: () => void }) {
+  const rows = () => keyRows(props.keys, props.control, props.closable)
   return (
     <div class="cr-help">
       <h2 id="cr-settings-h" tabIndex={-1}>
@@ -882,7 +913,7 @@ function KeyHelp(props: { closable: boolean; onDone: () => void }) {
       </h2>
       <table class="cr-keys">
         <tbody>
-          <For each={rows}>
+          <For each={rows()}>
             {([k, what]) => (
               <tr>
                 <th scope="row">{k}</th>
@@ -893,7 +924,7 @@ function KeyHelp(props: { closable: boolean; onDone: () => void }) {
         </tbody>
       </table>
       <p class="cr-note">
-        Touch: hold the word to read, tap to keep going, drag up or down for speed and sideways by sentence. Drag the map on the right to
+        Touch: hold the word to read{props.control === "holdOrTap" ? ", tap to keep going" : ""}, drag up or down for speed and sideways by sentence. Drag the map on the right to
         move through the document.
       </p>
       <button type="button" class="cr-primary" onClick={props.onDone}>

@@ -1,12 +1,14 @@
+import { loadPreferences } from "./storage"
 import { toggleOverlay } from "./inject"
 
 async function openReader(tab: chrome.tabs.Tab): Promise<void> {
   if (tab.id === undefined) return
+  const { keys } = await loadPreferences(chrome.storage.local)
   try {
     await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: toggleOverlay,
-      args: [chrome.runtime.getURL("reader.html")],
+      args: [chrome.runtime.getURL("reader.html"), keys.close],
     })
   } catch (error) {
     console.warn("clench: this page cannot be read", error)

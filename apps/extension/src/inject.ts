@@ -3,7 +3,7 @@
  * must not reference anything outside its own body: no imports, no closures.
  * Opens the reader over the page, or removes it when it is already open.
  */
-export function toggleOverlay(readerUrl: string): void {
+export function toggleOverlay(readerUrl: string, closeKey: { code: string; shift: boolean; ctrl: boolean; alt: boolean; meta: boolean }): void {
   const KEY = "__clenchOverlayClose"
   const registry = globalThis as unknown as Record<string, unknown>
   const existing = registry[KEY]
@@ -40,7 +40,15 @@ export function toggleOverlay(readerUrl: string): void {
     }
   }
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") close()
+    if (
+      event.code === closeKey.code &&
+      event.shiftKey === closeKey.shift &&
+      event.ctrlKey === closeKey.ctrl &&
+      event.altKey === closeKey.alt &&
+      event.metaKey === closeKey.meta
+    ) {
+      close()
+    }
   }
 
   function close(): void {

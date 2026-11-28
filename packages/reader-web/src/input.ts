@@ -1,15 +1,8 @@
 import { actionFor, type Action } from "@clench/host"
+import { DEFAULT_KEYS, resolveKey, type BrowserKey, type KeyBindings } from "./bindings"
 import { KEY_WPM_STEP } from "./controller"
 
-/** The fields of a browser `KeyboardEvent` the reader looks at. */
-export interface BrowserKey {
-  key: string
-  ctrlKey: boolean
-  metaKey: boolean
-  altKey: boolean
-  shiftKey: boolean
-  repeat?: boolean
-}
+export type { BrowserKey }
 
 const NAMES: Record<string, string> = {
   " ": "space",
@@ -33,48 +26,57 @@ export function actionForKey(event: BrowserKey): Action | undefined {
 
 /** What a key does in the reader, on top of the terminal key map. */
 export type ReaderKey =
-  /** Space went down: read while held (or toggle, by the setting). */
+  /** The read key went down: read while held (or latch, by the setting). */
   | { type: "spaceDown" }
   | { type: "spaceUp" }
   /** A held key repeating: swallow it. */
   | { type: "repeat" }
-  /** ↑ ↓ (k j): change speed and show the speed tape. */
+  /** Faster or slower: change speed and show the speed tape. */
   | { type: "wpm"; delta: number }
-  /** ← → (h l): move by sentence and show the sentence strip. */
+  /** Previous or next sentence: show the sentence strip. */
   | { type: "sentence"; delta: 1 | -1 }
-  /** Return: Read now on the capture card, start or stop while reading. */
+  /** Start or stop (Return by default). */
   | { type: "enter" }
-  /** Esc: close an overlay, else leave the reader. */
+  /** The close key: close an overlay, else leave the reader. */
   | { type: "escape" }
   | { type: "action"; action: Action }
 
 /**
- * Classifies a key event for the reader, as on the Mac: hold Space to read,
- * ↑ ↓ for speed, ← → by sentence, Esc to leave. The terminal reader's other
- * keys (paragraphs, words, tenths, restart, help, q) keep working.
+ * Classifies a key event for the reader under `keys`. The defaults follow the
+ * Mac reader: hold Space to read, ↑ ↓ for speed, ← → by sentence, Esc to
+ * leave. The digits still jump to a tenth. Presses with ctrl, meta or alt
+ * are left to the browser unless bound.
  */
-export function readerKey(event: BrowserKey, phase: "down" | "up"): ReaderKey | undefined {
-  if (event.ctrlKey || event.metaKey || event.altKey) return undefined
-  if (phase === "up") return event.key === " " ? { type: "spaceUp" } : undefined
-  if (event.key === " ") return event.repeat ? { type: "repeat" } : { type: "spaceDown" }
-  if (event.key === "Enter") return event.repeat ? { type: "repeat" } : { type: "enter" }
-  if (event.key === "Escape") return { type: "escape" }
-  if (!event.shiftKey) {
-    switch (event.key) {
-      case "ArrowUp":
-      case "k":
-        return { type: "wpm", delta: KEY_WPM_STEP }
-      case "ArrowDown":
-      case "j":
-        return { type: "wpm", delta: -KEY_WPM_STEP }
-      case "ArrowLeft":
-      case "h":
-        return { type: "sentence", delta: -1 }
-      case "ArrowRight":
-      case "l":
-        return { type: "sentence", delta: 1 }
+export function readerKey(event: BrowserKey, phase: "down" | "up", keys: Readonly<KeyBindings> = DEFAULT_KEYS): ReaderKey | undefined {
+  if (phase === "up") return event.code === keys.read.code ? { type: "spaceUp" } : undefined
+  const resolved = resolveKey(keys, event)
+  if (resolved === undefined) return undefined
+  if (event.repeat && (resolved === "read" || resolved === "toggle")) return { type: "repeat" }
+  switch (resolved) {
+    case "read":
+      return { type: "spaceDown" }
+    case "toggle":
+      return { type: "enter" }
+    case "faster":
+      return { type: "wpm", delta: KEY_WPM_STEP }
+    case "slower":
+      return { type: "wpm", delta: -KEY_WPM_STEP }
+    case "prevSentence":
+      return { type: "sentence", delta: -1 }
+    case "nextSentence":
+      return { type: "sentence", delta: 1 }
+    case "close":
+      return { type: "escape" }
+    case "prevParagraph":
+    case "nextParagraph":
+    case "stepBack":
+    case "stepForward":
+    case "restart":
+    case "help":
+      return { type: "action", action: { type: resolved } }
+    case "jump": {
+      const action = actionForKey(event)
+      return action ? { type: "action", action } : undefined
     }
   }
-  const action = actionForKey(event)
-  return action ? { type: "action", action } : undefined
 }

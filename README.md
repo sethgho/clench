@@ -155,16 +155,22 @@ opens the reader, paused.
 | Desktop | Touch | Action |
 |---|---|---|
 | hold Space or the mouse button | press and hold | read while held |
-| tap Space, Return | tap | keep reading; tap again to stop |
+| tap Space (Hold or tap setting) | tap | keep reading; tap again to stop |
+| Return | | start or stop |
 | ↑ ↓ (`k` `j`), scroll | drag up or down | speed (10 per key, 5 per scroll step), on the speed tape |
 | ← → (`h` `l`) | drag sideways | previous / next sentence, on the sentence strip |
 | point at the map, click | drag on the map | see the section and percent; go there |
 | Esc, `q` | the ⌄ button | close the reader |
 
+Reading control defaults to Hold: reading plays only while Space or a touch is
+held. Hold or tap also lets a quick tap keep reading. On desktop every key
+above can be rebound in Settings (click a binding, press the new key; conflicts
+are refused).
+
 The terminal reader's other keys still work (`[` `]` paragraphs, `,` `.`
 words, `0`–`9` tenths, `r` restart, `?` help). Settings (appearance, the
-four themes, touch mode, space bar, word size, speed tape side, starting
-speed) are kept in this browser; the extension keeps its own in
+four themes, reading control, word size, speed tape side, starting
+speed, key bindings) are kept in this browser; the extension keeps its own in
 `chrome.storage.local`. IBM Plex is bundled (OFL, `packages/reader-web/fonts`),
 so nothing is loaded from a font service.
 

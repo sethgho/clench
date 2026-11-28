@@ -28,7 +28,8 @@ Then in Chrome 114 or newer:
 Click the toolbar button, or press **Alt+Shift+R**, on any web page. A small
 card opens over the dimmed page with the title, site, a map of the article's
 shape, its sections and minutes at your speed. **Read now** (Return) opens the
-reader: hold Space (or the mouse button) to read, tap Space to keep reading,
+reader: hold Space (or the mouse button) to read (the Hold or tap setting also lets a
+tap keep reading),
 ↑ ↓ or scroll for speed, ← → by sentence, and point at the map on the right to
 see a section and click to go there. `?` lists the keys. **Esc** (or `q`, or
 the close button) removes the reader and puts the page back as it was, with

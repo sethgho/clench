@@ -1,6 +1,6 @@
 import { ExtractError, extractWith, isEngineCrash, messageOf } from "@clench/host"
 import type { Document } from "@clench/host/engine-types"
-import { extract, injectStyles, loadEngine, mount, parsePreferences, type Preferences, type ReaderHandle } from "@clench/reader-web"
+import { extract, DEFAULT_KEYS, injectStyles, loadEngine, matchesBinding, mount, parsePreferences, type Preferences, type ReaderHandle } from "@clench/reader-web"
 import wasmUrl from "../../../crates/clench-wasm/pkg/clench_bg.wasm?url"
 import { HTML_CONTENT_TYPE, isToReader, type FromReader } from "./protocol"
 import { loadPreferences, PREFERENCES_KEY, savePreferences } from "./storage"
@@ -98,7 +98,7 @@ try {
 // The reader handles Esc itself (closing its help or settings first); this
 // catches an Esc pressed while focus is outside it, such as on a notice.
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !event.defaultPrevented) send({ type: "clench:close" })
+  if (!event.defaultPrevented && matchesBinding(event, (prefs?.keys ?? DEFAULT_KEYS).close)) send({ type: "clench:close" })
 })
 
 send({ type: "clench:ready" })

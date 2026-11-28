@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { DEFAULT_KEYS } from "../src/bindings"
 import { DEFAULT_PREFERENCES, isDark, paletteFor, parsePreferences } from "../src/preferences"
 import { contrast, palette, PALETTES, THEME_FAMILIES, themeVars, TOKEN_VARS } from "../src/theme"
 
@@ -58,19 +59,19 @@ describe("preferences", () => {
       theme: "ember",
       appearance: "system",
       defaultWpm: 320,
-      touch: "either",
+      readingControl: "hold",
       wordSize: "medium",
       tapeSide: "left",
-      spaceBar: "hold",
+      keys: DEFAULT_KEYS,
     })
   })
 
   test("parsing keeps valid fields, drops invalid ones and clamps the speed", () => {
-    expect(parsePreferences({ theme: "harbor", defaultWpm: 450, touch: "tap", bogus: 1 })).toEqual({
+    expect(parsePreferences({ theme: "harbor", defaultWpm: 450, readingControl: "holdOrTap", bogus: 1 })).toEqual({
       ...DEFAULT_PREFERENCES,
       theme: "harbor",
       defaultWpm: 450,
-      touch: "tap",
+      readingControl: "holdOrTap",
     })
     expect(parsePreferences({ theme: "neon", appearance: 3, wordSize: "huge", defaultWpm: "fast" })).toEqual({ ...DEFAULT_PREFERENCES })
     expect(parsePreferences({ defaultWpm: 9000 }).defaultWpm).toBe(1500)

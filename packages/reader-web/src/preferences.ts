@@ -1,12 +1,13 @@
+import { DEFAULT_KEYS, parseKeys, type KeyBindings } from "./bindings"
 import { DEFAULT_THEME, THEME_FAMILIES, palette, type Palette, type ThemeFamily } from "./theme"
 
 export type Appearance = "system" | "light" | "dark"
-/** How a touch (or a click) on the reader starts and stops reading. */
+/** How a touch (or a click) on the reader starts and stops reading, as the gesture machine takes it. */
 export type TouchMode = "hold" | "tap" | "either"
 export type WordSize = "small" | "medium" | "large"
 export type Edge = "left" | "right"
-/** What the space bar does: hold to read (a quick tap keeps reading), or start and stop. */
-export type SpaceBar = "hold" | "toggle"
+/** How Space and touch read: only while held, or also latching on a quick tap (the next tap stops). */
+export type ReadingControl = "hold" | "holdOrTap"
 
 /** The reader's settings, the same set as the Apple app's `Preferences`. */
 export interface Preferences {
@@ -14,10 +15,10 @@ export interface Preferences {
   appearance: Appearance
   /** Words per minute to start at; the engine clamps it. */
   defaultWpm: number
-  touch: TouchMode
+  readingControl: ReadingControl
   wordSize: WordSize
   tapeSide: Edge
-  spaceBar: SpaceBar
+  keys: KeyBindings
 }
 
 /** The engine's speed range (its `Pacing` defaults). */
@@ -27,10 +28,10 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
   theme: DEFAULT_THEME,
   appearance: "system",
   defaultWpm: 320,
-  touch: "either",
+  readingControl: "hold",
   wordSize: "medium",
   tapeSide: "left",
-  spaceBar: "hold",
+  keys: DEFAULT_KEYS,
 }
 
 export const APPEARANCE_OPTIONS: ReadonlyArray<readonly [Appearance, string]> = [
@@ -38,10 +39,9 @@ export const APPEARANCE_OPTIONS: ReadonlyArray<readonly [Appearance, string]> = 
   ["light", "Light"],
   ["dark", "Dark"],
 ]
-export const TOUCH_OPTIONS: ReadonlyArray<readonly [TouchMode, string]> = [
+export const READING_CONTROL_OPTIONS: ReadonlyArray<readonly [ReadingControl, string]> = [
   ["hold", "Hold"],
-  ["tap", "Tap"],
-  ["either", "Either"],
+  ["holdOrTap", "Hold or tap"],
 ]
 export const WORD_SIZE_OPTIONS: ReadonlyArray<readonly [WordSize, string]> = [
   ["small", "Small"],
@@ -52,11 +52,6 @@ export const EDGE_OPTIONS: ReadonlyArray<readonly [Edge, string]> = [
   ["left", "Left edge"],
   ["right", "Right edge"],
 ]
-export const SPACE_BAR_OPTIONS: ReadonlyArray<readonly [SpaceBar, string]> = [
-  ["hold", "Hold to read"],
-  ["toggle", "Tap to start and stop"],
-]
-
 /** CSS pixel size of the reader's word on a phone; wide pointer screens double it. */
 export const WORD_SIZE_PX: Record<WordSize, number> = { small: 32, medium: 40, large: 48 }
 
@@ -84,10 +79,20 @@ export function parsePreferences(raw: unknown): Preferences {
     theme: pick(r.theme, THEME_FAMILIES, d.theme),
     appearance: pick(r.appearance ?? legacyAppearance, APPEARANCE_OPTIONS, d.appearance),
     defaultWpm: typeof wpm === "number" && Number.isFinite(wpm) ? clampWpm(wpm) : d.defaultWpm,
-    touch: pick(r.touch, TOUCH_OPTIONS, d.touch),
+    readingControl: pick(r.readingControl, READING_CONTROL_OPTIONS, d.readingControl),
     wordSize: pick(r.wordSize, WORD_SIZE_OPTIONS, d.wordSize),
     tapeSide: pick(r.tapeSide, EDGE_OPTIONS, d.tapeSide),
-    spaceBar: pick(r.spaceBar, SPACE_BAR_OPTIONS, d.spaceBar),
+    keys: parseKeys(r.keys),
+  }
+}
+
+/** The gesture mode for a reading control. */
+export function touchModeFor(control: ReadingControl): TouchMode {
+  switch (control) {
+    case "hold":
+      return "hold"
+    case "holdOrTap":
+      return "either"
   }
 }
 
