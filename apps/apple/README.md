@@ -116,8 +116,10 @@ writes at run time from the team in `Local.xcconfig`
 (`method app-store-connect`, automatic signing). The extension and widget
 share the app's version and build number and use the app's icon.
 
-The app icon is the `AppIcon` set in `Clench/Assets.xcassets`: one 1024 px
-universal image for iOS and the ten macOS sizes (16 to 512 at 1x and 2x).
+The app icon is the `AppIcon` set in `Clench/Assets.xcassets`: 1024 px
+universal images for iOS (default, plus dark on a transparent ground and a
+grayscale tinted one) and the ten macOS sizes (16 to 512 at 1x and 2x). The
+vector masters are in `assets/brand/`.
 
 ## Tests
 

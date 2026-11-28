@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo-768.png" alt="clench logo: a red brain gritting its teeth over an open book" width="384"></p>
+<p align="center"><img src="assets/logo-768.png" alt="clench mascot: a red brain gritting its teeth, eyes spinning" width="384"></p>
 
 # clench
 
