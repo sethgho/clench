@@ -14,7 +14,7 @@ moves bytes, owns the clock and draws frames.
 | `project.yml` | XcodeGen spec. `Clench.xcodeproj` is generated from it and gitignored |
 | `Config/Base.xcconfig` | Shared settings: bundle IDs, App Group, signing switch |
 | `Config/Local.xcconfig.example` | Template for your own signing settings |
-| `Clench/` | The app (one multiplatform target): library, reader, settings, Mac windows |
+| `Clench/` | The app (one multiplatform target): library, reader, settings, Mac windows, `Assets.xcassets` (app icon) |
 | `ClenchShare/` | Share extension (iOS and macOS), with `Preprocess.js` for Safari |
 | `ClenchWidget/` | The Continue widget (WidgetKit, iOS and macOS) |
 | `ClenchKit/` | Swift package: the engine bindings, the queue store and library models, and the shared SwiftUI theme |
@@ -72,6 +72,48 @@ cd apps/apple
 xcodebuild build -project Clench.xcodeproj -scheme Clench -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
 xcodebuild build -project Clench.xcodeproj -scheme Clench -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO
 ```
+
+## Versions and releases
+
+The version is `[workspace.package] version` in the root `Cargo.toml`
+(SemVer `MAJOR.MINOR.PATCH`, digits only). Releases are git tags `vX.Y.Z`.
+
+```sh
+bun run version:set 0.2.0     # Cargo.toml, Cargo.lock, package.json files, project.yml MARKETING_VERSION
+bun run version:check         # fails when any copy disagrees (part of `bun run test` and CI)
+git commit -am "Release 0.2.0" && git tag v0.2.0
+```
+
+`CFBundleShortVersionString` is `MARKETING_VERSION` (the version above).
+`CFBundleVersion` is the build number `YYYYMMDD.HHMM` in UTC, printed by
+`scripts/apple-build-number.sh`. The project default is `1`, so local builds
+do not churn; pass the number to `xcodebuild` to override it:
+
+```sh
+xcodebuild archive ... CURRENT_PROJECT_VERSION=$(scripts/apple-build-number.sh) CLENCH_GIT_COMMIT=$(git rev-parse --short HEAD)
+```
+
+The commit is the `ClenchGitCommit` Info.plist key (build setting
+`CLENCH_GIT_COMMIT`, default `dev`). Settings shows
+`0.1.0 (20261128.1432) · a1b2c3d` from `BuildInfo` in ClenchKit.
+
+To cut a build, with `Config/Local.xcconfig` holding your team and the
+engine built (`bun run apple:xcframework`):
+
+```sh
+scripts/apple-archive.sh ios              # archive Release, upload to App Store Connect
+scripts/apple-archive.sh macos
+scripts/apple-archive.sh ios --no-upload  # archive and export locally instead
+```
+
+Output goes to `apps/apple/build/<ios|macos>/` (gitignored): the
+`Clench.xcarchive`, the export, and an `ExportOptions.plist` the script
+writes at run time from the team in `Local.xcconfig`
+(`method app-store-connect`, automatic signing). The extension and widget
+share the app's version and build number and use the app's icon.
+
+The app icon is the `AppIcon` set in `Clench/Assets.xcassets`: one 1024 px
+universal image for iOS and the ten macOS sizes (16 to 512 at 1x and 2x).
 
 ## Tests
 
