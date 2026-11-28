@@ -60,7 +60,7 @@ public struct PageReaderView: View {
                 }
                 .frame(width: half, height: geo.size.height - 56, alignment: .bottom)
                 .position(x: half + half / 2, y: (geo.size.height - 56) / 2)
-                .chrome(!reader.isPlaying)
+                .chrome(!reader.isPlaying && !dialShown)
                 .allowsHitTesting(false)
 
                 HStack(spacing: 8) {
@@ -76,7 +76,7 @@ public struct PageReaderView: View {
                 }
                 .frame(width: max(0, half - 68))
                 .position(x: half + 12 + (half - 68) / 2, y: 28 + 22)
-                .chrome(!reader.isPlaying)
+                .chrome(!reader.isPlaying && !dialShown)
 
                 SpeedDial(wpm: Int(reader.frame.wpm), height: 200)
                     .opacity(dialShown ? 1 : 0)

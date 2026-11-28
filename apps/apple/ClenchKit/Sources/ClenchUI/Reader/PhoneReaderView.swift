@@ -38,6 +38,9 @@ public struct PhoneReaderView: View {
     @State private var introDone = false
 
     private var paused: Bool { !reader.isPlaying && scrubTick == nil }
+    /// Chrome shows only while paused, and not while the speed dial is up:
+    /// the dial's label sits where the hints are.
+    private var chromeShown: Bool { paused && !dialShown }
 
     public var body: some View {
         GeometryReader { geo in
@@ -63,7 +66,7 @@ public struct PhoneReaderView: View {
                         .frame(height: max(0, size.height - mid - 80 - 170), alignment: .top)
                         .clipped()
                         .position(x: size.width / 2, y: mid + 80 + max(0, size.height - mid - 80 - 170) / 2)
-                        .chrome(paused)
+                        .chrome(chromeShown)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -71,13 +74,13 @@ public struct PhoneReaderView: View {
                 hints
                     .frame(width: size.width, height: size.height - 84, alignment: .bottom)
                     .position(x: size.width / 2, y: (size.height - 84) / 2)
-                    .chrome(paused)
+                    .chrome(chromeShown)
                     .allowsHitTesting(false)
 
                 topBar
                     .frame(width: size.width - 60)
                     .position(x: (size.width - 60) / 2 + 8, y: 56 + 22)
-                    .chrome(paused)
+                    .chrome(chromeShown)
 
                 dial(height: min(320, size.height * 0.38))
                     .position(x: preferences.tapeSide == .left ? 75 : size.width - 75 - 52,

@@ -55,7 +55,7 @@ struct MacReaderView: View {
                         .transition(.opacity)
                 }
 
-                if paused {
+                if paused, !dialShown {
                     hints
                         .frame(width: size.width, height: size.height - 64, alignment: .bottom)
                         .position(x: size.width / 2, y: (size.height - 64) / 2)
