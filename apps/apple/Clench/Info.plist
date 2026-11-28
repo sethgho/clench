@@ -31,6 +31,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>ClenchGitCommit</key>
+	<string>$(CLENCH_GIT_COMMIT)</string>
 	<key>ClenchAppGroup</key>
 	<string>$(CLENCH_APP_GROUP)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

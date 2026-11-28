@@ -58,6 +58,7 @@ struct SettingsView: View {
                                     selection: $model.preferences.tapeSide)
                     #endif
                     defaultSpeed($model.preferences.defaultWpm)
+                    about
                 }
             }
             .padding(.horizontal, horizontalPadding)
@@ -108,6 +109,19 @@ struct SettingsView: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
+        }
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("About")
+                .font(.plexSans(14, .semibold, relativeTo: .subheadline))
+                .foregroundStyle(colors.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: BuildInfo.current.summary)
+                .font(.plexMono(13, relativeTo: .footnote))
+                .foregroundStyle(colors.mute)
+                .textSelection(.enabled)
         }
     }
 
