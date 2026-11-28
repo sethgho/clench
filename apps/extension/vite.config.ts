@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { defineConfig, type Plugin } from "vite"
 import solid from "vite-plugin-solid"
+import { fontLicence } from "../../packages/reader-web/vite-fonts.ts"
 import { buildManifest } from "./src/manifest.ts"
 
 const here = import.meta.dirname
@@ -21,7 +22,7 @@ export default defineConfig(({ mode }) => ({
   root: here,
   base: "./",
   mode,
-  plugins: [solid(), manifest(mode === "e2e" ? "e2e" : "production")],
+  plugins: [solid(), fontLicence(), manifest(mode === "e2e" ? "e2e" : "production")],
   build: {
     outDir: mode === "e2e" ? "dist-e2e" : "dist",
     emptyOutDir: true,

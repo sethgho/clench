@@ -25,15 +25,20 @@ Then in Chrome 114 or newer:
 
 ## Use
 
-Click the toolbar button, or press **Alt+Shift+R**, on any web page. The
-reader opens over the page. Space starts and pauses, `?` lists the keys, and
-**Esc** (or `q`, or the close button) removes the reader and puts the page back
-as it was, with your scroll position and focus restored. Pressing the button
-again also closes it. Your reading speed is remembered between pages. Change
-the shortcut at `chrome://extensions/shortcuts`.
+Click the toolbar button, or press **Alt+Shift+R**, on any web page. A small
+card opens over the dimmed page with the title, site, a map of the article's
+shape, its sections and minutes at your speed. **Read now** (Return) opens the
+reader: hold Space (or the mouse button) to read, tap Space to keep reading,
+↑ ↓ or scroll for speed, ← → by sentence, and point at the map on the right to
+see a section and click to go there. `?` lists the keys. **Esc** (or `q`, or
+the close button) removes the reader and puts the page back as it was, with
+your scroll position and focus restored. Pressing the toolbar button again
+also closes it. Settings (theme, appearance, starting speed and the rest) are
+remembered between pages. Change the shortcut at
+`chrome://extensions/shortcuts`.
 
-When the page could only be partly extracted or looks paywalled, the ready
-screen says so, as the terminal and web readers do.
+When the page could only be partly extracted or looks paywalled, the card
+says so, as the terminal and web readers do.
 
 ## Permissions
 
@@ -41,7 +46,7 @@ screen says so, as the terminal and web readers do.
 |---|---|
 | `activeTab` | Lets the button or shortcut read the current tab, only at the moment you use it. There is no all-sites host access. |
 | `scripting` | Injects the small function that captures the page and shows the reader. |
-| `storage` | Remembers your words per minute (`chrome.storage.local`, on this device). |
+| `storage` | Remembers your reader settings and speed (`chrome.storage.local`, on this device). |
 
 Chrome does not allow extensions on `chrome://` pages, the Chrome Web Store or
 other extensions' pages; on those the button shows a `!` badge.
