@@ -52,7 +52,8 @@ struct LibraryView: View {
                         .listRowStyle(colors)
                 }
                 ForEach(shelves.upNext) { item in
-                    ItemRow(item: item, busy: model.isBusy(item.id), onRetry: { model.retry(item.id) })
+                    ItemRow(item: item, busy: model.isBusy(item.id), onRetry: { model.retry(item.id) },
+                            onSignIn: { model.signIn(item) })
                         .overlay(alignment: .bottom) { Rectangle().fill(colors.faint).frame(height: 1) }
                         .onTapGesture { if item.failure == nil { model.open(item.id) } }
                         .onLongPressGesture { if item.summary != nil { peek = item } }

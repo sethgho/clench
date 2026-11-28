@@ -78,6 +78,13 @@ public struct QueueItem: Codable, Identifiable, Hashable, Sendable {
         url?.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
     }
 
+    /// The site to sign in to, when the engine found a sign-in wall where
+    /// the content should be.
+    public var signInHost: String? {
+        guard summary?.signInRequired == true else { return nil }
+        return host ?? "the site"
+    }
+
     /// "Byline · site", when either is known.
     public var attribution: String? {
         summary?.attribution(host: host) ?? host

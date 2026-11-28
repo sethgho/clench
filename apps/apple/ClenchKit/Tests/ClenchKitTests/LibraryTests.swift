@@ -14,7 +14,7 @@ private func summary(words: Int, sections: Int = 1, at token: Int = 0) throws ->
         blocks.append(Block(kind: .paragraph, text: text, level: nil, depth: nil, ordered: nil, quote: 0, lang: nil, skip: false))
     }
     let doc = Document(url: "", title: "T", byline: "An Author", siteName: nil, lang: nil, excerpt: nil,
-                       source: .plainText, partial: false, paywallHint: false, wordCount: 0, blocks: blocks)
+                       source: .plainText, partial: false, paywallHint: false, signInRequired: false, wordCount: 0, blocks: blocks)
     let session = try Session(document: doc, settingsJson: nil)
     if token > 0 { session.seek(index: UInt64(token)) }
     return ItemSummary(document: doc, session: session)

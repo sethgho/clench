@@ -30,7 +30,7 @@ struct SplitLibraryView: View {
                 Group {
                     if let chosen {
                         ItemDetail(item: chosen, onOpen: { model.open(chosen.id, at: $0) },
-                                   buttonHint: hint, titleSize: 30)
+                                   onSignIn: { model.signIn(chosen) }, buttonHint: hint, titleSize: 30)
                             .id(chosen.id)
                     } else {
                         Text("Nothing selected")
@@ -114,7 +114,8 @@ struct SplitLibraryView: View {
                         Text("Up next").font(.plexMono(12, relativeTo: .caption)).foregroundStyle(colors.mute).padding(.top, 18)
                     }
                     ForEach(shelves.upNext) { item in
-                        ItemRow(item: item, busy: model.isBusy(item.id), onRetry: { model.retry(item.id) })
+                        ItemRow(item: item, busy: model.isBusy(item.id), onRetry: { model.retry(item.id) },
+                                onSignIn: { model.signIn(item) })
                             .overlay(alignment: .bottom) { Rectangle().fill(colors.faint).frame(height: 1) }
                             .selectable(item.id == selected, colors: colors)
                             .onTapGesture(count: 2) { model.open(item.id) }

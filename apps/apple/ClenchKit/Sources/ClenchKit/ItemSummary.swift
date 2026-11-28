@@ -96,6 +96,9 @@ public struct ItemSummary: Codable, Hashable, Sendable {
     public var sections: [Section]
     public var ticks: [Tick]
     public var mark: Mark
+    /// The engine found a sign-in wall instead of the content
+    /// (`Document.signInRequired`). Optional so older queue files load.
+    public var signInRequired: Bool?
 
     public init(title: String, byline: String?, siteName: String?, words: Int, timing: StoredTiming,
                 sections: [Section], ticks: [Tick], mark: Mark) {
@@ -124,6 +127,7 @@ public struct ItemSummary: Codable, Hashable, Sendable {
         }
         ticks = session.terrain(maxTicks: Self.tickCount).map(Tick.init)
         mark = Mark(session.position(maxTicks: Self.tickCount))
+        signInRequired = document.signInRequired ? true : nil
     }
 
     /// The same summary with the position of `session` (which reads the

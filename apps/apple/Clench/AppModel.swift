@@ -1,6 +1,11 @@
 import ClenchKit
 import Foundation
 import Observation
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
@@ -136,6 +141,16 @@ final class AppModel {
         _ = try? store.recordProgress(id: id, reader: reader)
         reload()
         reloadWidgets()
+    }
+
+    /// Offers a way past a sign-in wall: opens the page in the browser.
+    func signIn(_ item: QueueItem) {
+        guard let url = item.url else { return }
+        #if os(iOS)
+        UIApplication.shared.open(url)
+        #elseif os(macOS)
+        NSWorkspace.shared.open(url)
+        #endif
     }
 
     func retry(_ id: UUID) {

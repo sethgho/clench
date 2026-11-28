@@ -35,6 +35,7 @@ struct ReaderScreen: View {
             wpm: { model.wpm(for: $0) },
             takeSeek: { model.takeSeek($0) },
             save: { model.save(id: $0, reader: $1) },
-            openNext: { model.reading = $0.id })
+            openNext: { model.reading = $0.id },
+            signIn: { model.signIn($0) })
     }
 }

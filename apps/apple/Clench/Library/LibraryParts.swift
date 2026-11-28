@@ -92,12 +92,18 @@ struct ItemRow: View {
     let item: QueueItem
     let busy: Bool
     var onRetry: () -> Void = {}
+    var onSignIn: (() -> Void)?
     @Environment(\.colors) private var colors
     @Environment(\.preferences) private var preferences
 
     var body: some View {
         Group {
-            if let failure = item.failure {
+            if let host = item.signInHost {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.title).font(.plexSans(16, .semibold, relativeTo: .headline)).foregroundStyle(colors.ink).lineLimit(2)
+                    SignInNotice(host: host, detail: "The page showed a sign-in wall, not the article.", onSignIn: onSignIn)
+                }
+            } else if let failure = item.failure {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Couldn’t read this page").font(.plexSans(16, .semibold, relativeTo: .headline)).foregroundStyle(colors.ink)
@@ -241,6 +247,7 @@ struct SectionList: View {
 struct ItemDetail: View {
     let item: QueueItem
     let onOpen: (Int?) -> Void
+    var onSignIn: (() -> Void)?
     var buttonHint: String? = "Tap a section to start there"
     var titleSize: CGFloat = 26
     @Environment(\.colors) private var colors
@@ -254,6 +261,10 @@ struct ItemDetail: View {
                 .foregroundStyle(colors.ink)
             if let by = item.attribution {
                 Text(by).font(.plexSans(13, relativeTo: .footnote)).foregroundStyle(colors.mute).padding(.top, 4)
+            }
+            if let host = item.signInHost {
+                SignInNotice(host: host, detail: "The page showed a sign-in wall, not the article.", onSignIn: onSignIn)
+                    .padding(.top, 16)
             }
             ScrollView {
                 SectionList(item: item, onPick: { onOpen($0) })

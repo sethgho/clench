@@ -179,6 +179,11 @@ normally needed).
 - **The app** extracts stored content with the engine, or fetches the URL
   itself (the macOS app has the outgoing-network entitlement), and saves
   the reading position (token index, WPM, last read) back to the queue.
+- **Sign-in walls.** When the engine flags a page `sign_in_required`
+  (structural evidence: a password form, or a sign-in link on an app shell
+  that rendered nothing), the summary stores it and the library, the share
+  sheet and the reader show "Needs sign-in to <host>" with a Sign in action
+  instead of reading the wall; "Read the page anyway" stays available.
 - **URL scheme.** `clench://read?id=<uuid>` opens an item and
   `clench://queue` the queue.
 

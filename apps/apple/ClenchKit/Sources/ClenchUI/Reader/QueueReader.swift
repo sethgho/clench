@@ -1,3 +1,4 @@
+import ClenchFFI
 import ClenchKit
 import SwiftUI
 
@@ -18,6 +19,8 @@ public struct ReaderSource {
     public var openNext: ((QueueItem) -> Void)?
     /// Reads stored content in, or fetches the item's link.
     public var loader: DocumentLoader
+    /// Offered when the page turns out to be a sign-in wall; nil hides it.
+    public var signIn: ((QueueItem) -> Void)?
 
     public init(
         store: QueueStore,
@@ -27,7 +30,8 @@ public struct ReaderSource {
         takeSeek: @escaping (UUID) -> Int? = { _ in nil },
         save: @escaping (UUID, ReaderModel) -> Void,
         openNext: ((QueueItem) -> Void)? = nil,
-        loader: DocumentLoader = DocumentLoader()
+        loader: DocumentLoader = DocumentLoader(),
+        signIn: ((QueueItem) -> Void)? = nil
     ) {
         self.store = store
         self.item = item
@@ -37,6 +41,7 @@ public struct ReaderSource {
         self.save = save
         self.openNext = openNext
         self.loader = loader
+        self.signIn = signIn
     }
 }
 
@@ -57,6 +62,8 @@ public struct QueueReader: View {
         case loading
         case ready(ReaderModel)
         case failed(String)
+        /// The page is a sign-in wall; reading it would read the wall.
+        case signInWall(host: String, item: QueueItem, document: ClenchFFI.Document)
     }
 
     public init(itemID: UUID, source: ReaderSource, onClose: @escaping () -> Void, onSettings: (() -> Void)? = nil) {
@@ -90,6 +97,8 @@ public struct QueueReader: View {
                     }
             case let .failed(message):
                 failure(message)
+            case let .signInWall(host, item, document):
+                wall(host: host, item: item, document: document)
             }
         }
         .observeHinge($hinge)
@@ -154,6 +163,26 @@ public struct QueueReader: View {
         .padding(32)
     }
 
+    private func wall(host: String, item: QueueItem, document: ClenchFFI.Document) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(item.title)
+                .font(.plexSans(22, .semibold, relativeTo: .title2))
+                .foregroundStyle(colors.ink)
+            SignInNotice(
+                host: host,
+                detail: "The page showed a sign-in wall instead of the article. Sign in, then it is read again.",
+                onSignIn: source.signIn.map { signIn in { signIn(item) } })
+            HStack(spacing: 12) {
+                Button("Read the page anyway") { start(document, item: item) }
+                    .buttonStyle(SecondaryButtonStyle(height: 48))
+                Button("Back", action: onClose)
+                    .buttonStyle(SecondaryButtonStyle(height: 48))
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: 560)
+    }
+
     private func load() async {
         phase = .loading
         guard let item = source.item(itemID) else {
@@ -162,6 +191,18 @@ public struct QueueReader: View {
         }
         do {
             let document = try await source.loader.document(for: item, in: source.store)
+            if document.signInRequired {
+                phase = .signInWall(host: item.host ?? "the site", item: item, document: document)
+                return
+            }
+            start(document, item: item)
+        } catch {
+            phase = .failed(DocumentLoader.describe(error))
+        }
+    }
+
+    private func start(_ document: ClenchFFI.Document, item: QueueItem) {
+        do {
             let reader = try ReaderModel(
                 document: document, settingsJSON: ReaderModel.settings(wpm: source.wpm(item)),
                 tickCount: ReaderLayout.tickCount)

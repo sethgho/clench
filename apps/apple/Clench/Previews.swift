@@ -35,7 +35,7 @@ enum Sample {
     static func document() -> ClenchFFI.Document {
         var doc = (try? DocumentLoader.extract(Data(markdown.utf8), contentType: "text/markdown", url: nil))
             ?? ClenchFFI.Document(url: "", title: "Nature", byline: nil, siteName: nil, lang: nil, excerpt: nil, source: .markdown,
-                        partial: false, paywallHint: false, wordCount: 0, blocks: [])
+                        partial: false, paywallHint: false, signInRequired: false, wordCount: 0, blocks: [])
         doc.byline = "Ralph Waldo Emerson"
         doc.siteName = "gutenberg.org"
         return doc

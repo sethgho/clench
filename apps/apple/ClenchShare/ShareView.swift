@@ -46,6 +46,11 @@ final class ShareModel {
         return payload.queueEntry().item.title
     }
 
+    var host: String? {
+        guard case let .ready(payload) = phase else { return nil }
+        return payload.queueEntry().item.host
+    }
+
     var attribution: String? {
         guard case let .ready(payload) = phase else { return nil }
         let host = payload.queueEntry().item.host
@@ -268,7 +273,11 @@ private struct SheetContent: View {
                 Text(by).font(.plexSans(14, relativeTo: .subheadline)).foregroundStyle(colors.mute)
             }
         }
-        if let summary = model.summary {
+        if model.summary?.signInRequired == true {
+            SignInNotice(host: model.host ?? "the site",
+                         detail: "Clench got a sign-in wall, not the article. Save it and sign in from the clench app.",
+                         onSignIn: nil)
+        } else if let summary = model.summary {
             VStack(spacing: 10) {
                 Barcode(TerrainModel(summary: summary), height: 30, gap: isMac ? 3 : nil)
                     .accessibilityElement()
