@@ -51,7 +51,7 @@ team=$(sed -n 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*\([A-Za-z
     exit 1
 }
 
-build_number=$("$root/scripts/apple-build-number.sh")
+build_number="${CLENCH_BUILD_NUMBER:-$("$root/scripts/apple-build-number.sh")}"
 commit=$(git -C "$root" rev-parse --short HEAD)
 if [ -n "$(git -C "$root" status --porcelain)" ]; then
     echo "apple-archive: warning: working tree has uncommitted changes; the build is labelled $commit" >&2
