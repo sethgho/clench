@@ -127,7 +127,7 @@ public struct PhoneReaderView: View {
             if state != .playing, gesture.latched, !gesture.pressed { gesture.reset() }
         }
         .onAppear {
-            gesture.config.touch = preferences.touch
+            gesture.config.touch = preferences.readingControl.touchMode
             #if DEBUG
             switch ReaderDebug.state {
             case "dial": dialShown = true
@@ -152,7 +152,7 @@ public struct PhoneReaderView: View {
                 }
             }
         }
-        .onChange(of: preferences.touch) { _, touch in gesture.config.touch = touch }
+        .onChange(of: preferences.readingControl) { _, control in gesture.config.touch = control.touchMode }
     }
 
     private var terrain: TerrainModel {
@@ -237,10 +237,9 @@ public struct PhoneReaderView: View {
     }
 
     private var primaryHint: String {
-        switch preferences.touch {
-        case .either: "Hold to read, or tap to keep going"
+        switch preferences.readingControl {
+        case .holdOrTap: "Hold to read, or tap to keep going"
         case .hold: "Hold to read"
-        case .tap: "Tap to read, tap again to stop"
         }
     }
 

@@ -6,7 +6,8 @@ import SwiftUI
 struct ReadingSurface: View {
     let reader: ReaderModel
     @Binding var gesture: ReadingGesture
-    var label = "Hold to read, or tap to keep reading. Drag up or down to change speed, sideways to move by sentence."
+    var label: String?
+    @Environment(\.preferences) private var preferences
     var onWpm: () -> Void = {}
     var onStep: () -> Void = {}
     var onLift: () -> Void = {}
@@ -31,7 +32,7 @@ struct ReadingSurface: View {
                     }
             )
             .accessibilityElement()
-            .accessibilityLabel(label)
+            .accessibilityLabel(label ?? defaultLabel)
             .accessibilityValue(reader.sentence.map { $0.before + $0.token + $0.after } ?? "")
             .accessibilityAddTraits(.allowsDirectInteraction)
             .accessibilityAction { reader.toggle() }
@@ -44,6 +45,11 @@ struct ReadingSurface: View {
             }
             .accessibilityAction(named: "Next sentence") { reader.nextSentence() }
             .accessibilityAction(named: "Previous sentence") { reader.prevSentence() }
+    }
+
+    private var defaultLabel: String {
+        let start = preferences.readingControl == .hold ? "Hold to read." : "Hold to read, or tap to keep reading."
+        return start + " Drag up or down to change speed, sideways to move by sentence."
     }
 
     static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }

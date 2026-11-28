@@ -41,16 +41,11 @@ struct SettingsView: View {
                         Text("Full screen hides everything but the word and the map.")
                             .font(.plexSans(13, relativeTo: .footnote)).foregroundStyle(colors.mute)
                     }
-                    SegmentedChoice("Space bar", options: Preferences.SpaceBar.allCases.map { ($0, $0.label) },
-                                    selection: $model.preferences.spaceBar, height: 36)
                     #endif
+                    readingControl($model.preferences.readingControl)
                     SegmentedChoice("Appearance", options: Preferences.Appearance.allCases.map { ($0, $0.label) },
                                     selection: $model.preferences.appearance, height: segmentHeight)
                     themes
-                    #if os(iOS)
-                    SegmentedChoice("Touch to read", options: Preferences.TouchMode.allCases.map { ($0, $0.label) },
-                                    selection: $model.preferences.touch)
-                    #endif
                     SegmentedChoice("Word size", options: Preferences.WordSize.allCases.map { ($0, $0.label) },
                                     selection: $model.preferences.wordSize, height: segmentHeight)
                     #if os(iOS)
@@ -58,6 +53,9 @@ struct SettingsView: View {
                                     selection: $model.preferences.tapeSide)
                     #endif
                     defaultSpeed($model.preferences.defaultWpm)
+                    #if os(macOS)
+                    KeyBindingsSettings(bindings: $model.preferences.keyBindings)
+                    #endif
                     SignedInSitesView()
                     about
                 }
@@ -110,6 +108,22 @@ struct SettingsView: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
+        }
+    }
+
+    private func readingControl(_ selection: Binding<Preferences.ReadingControl>) -> some View {
+        #if os(macOS)
+        let target = "the read key"
+        #else
+        let target = "the screen"
+        #endif
+        return VStack(alignment: .leading, spacing: 8) {
+            SegmentedChoice("Reading control", options: Preferences.ReadingControl.allCases.map { ($0, $0.label) },
+                            selection: selection, height: segmentHeight)
+            Text(selection.wrappedValue == .hold
+                 ? "Reading plays only while you hold \(target)."
+                 : "Hold \(target) to read, or tap it quickly to keep reading until the next tap.")
+                .font(.plexSans(13, relativeTo: .footnote)).foregroundStyle(colors.mute)
         }
     }
 

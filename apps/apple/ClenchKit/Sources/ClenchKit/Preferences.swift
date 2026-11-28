@@ -15,7 +15,7 @@ public struct Preferences: Codable, Hashable, Sendable {
         }
     }
 
-    /// How a touch on the reader starts and stops reading.
+    /// How the touch model reads a touch; ``ReadingControl`` picks one.
     public enum TouchMode: String, Codable, CaseIterable, Sendable {
         /// Reading lasts while the finger is down.
         case hold
@@ -77,14 +77,33 @@ public struct Preferences: Codable, Hashable, Sendable {
         }
     }
 
-    /// What the space bar does on a Mac.
-    public enum SpaceBar: String, Codable, CaseIterable, Sendable {
-        case hold, toggle
+    /// How a touch or the read key starts and stops reading.
+    public enum ReadingControl: String, Codable, CaseIterable, Sendable {
+        /// Reading lasts only while held; a quick tap does not latch.
+        case hold
+        /// Hold to read, or tap quickly to keep reading until the next tap.
+        case holdOrTap
 
         public var label: String {
             switch self {
-            case .hold: "Hold to read"
-            case .toggle: "Tap to start and stop"
+            case .hold: "Hold"
+            case .holdOrTap: "Hold or tap"
+            }
+        }
+
+        /// Hold on iPhone and iPad, hold or tap on the Mac.
+        public static var platformDefault: ReadingControl {
+            #if os(iOS)
+            .hold
+            #else
+            .holdOrTap
+            #endif
+        }
+
+        public var touchMode: TouchMode {
+            switch self {
+            case .hold: .hold
+            case .holdOrTap: .either
             }
         }
     }
@@ -93,11 +112,12 @@ public struct Preferences: Codable, Hashable, Sendable {
     public var appearance: Appearance = .system
     /// Words per minute for items not read before. The engine clamps it.
     public var defaultWpm: Int = 320
-    public var touch: TouchMode = .either
+    public var readingControl: ReadingControl = .platformDefault
     public var wordSize: WordSize = .medium
     public var tapeSide: Edge = .left
     public var macReader: MacReader = .fullScreen
-    public var spaceBar: SpaceBar = .hold
+    /// Keys for the Mac reader.
+    public var keyBindings = KeyBindings()
 
     public init() {}
 
@@ -120,11 +140,11 @@ public struct Preferences: Codable, Hashable, Sendable {
         theme = (try? c.decodeIfPresent(ThemeFamily.self, forKey: .theme)) ?? d.theme
         appearance = (try? c.decodeIfPresent(Appearance.self, forKey: .appearance)) ?? d.appearance
         defaultWpm = (try? c.decodeIfPresent(Int.self, forKey: .defaultWpm)) ?? d.defaultWpm
-        touch = (try? c.decodeIfPresent(TouchMode.self, forKey: .touch)) ?? d.touch
+        readingControl = (try? c.decodeIfPresent(ReadingControl.self, forKey: .readingControl)) ?? d.readingControl
         wordSize = (try? c.decodeIfPresent(WordSize.self, forKey: .wordSize)) ?? d.wordSize
         tapeSide = (try? c.decodeIfPresent(Edge.self, forKey: .tapeSide)) ?? d.tapeSide
         macReader = (try? c.decodeIfPresent(MacReader.self, forKey: .macReader)) ?? d.macReader
-        spaceBar = (try? c.decodeIfPresent(SpaceBar.self, forKey: .spaceBar)) ?? d.spaceBar
+        keyBindings = (try? c.decodeIfPresent(KeyBindings.self, forKey: .keyBindings)) ?? d.keyBindings
     }
 }
 

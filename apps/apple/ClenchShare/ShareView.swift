@@ -293,7 +293,7 @@ private struct SheetContent: View {
         }
         buttons
         #if os(macOS)
-        Text("Read now opens the reader here. Esc stops and saves your place for the app.")
+        Text("Read now opens the reader here. \(preferences.keyBindings[.leave].label) stops and saves your place for the app.")
             .font(.plexSans(13, relativeTo: .footnote))
             .foregroundStyle(colors.mute)
         #endif

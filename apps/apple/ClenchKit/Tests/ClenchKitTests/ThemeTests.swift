@@ -48,11 +48,12 @@ import Testing
     }
 
     @Test func preferencesSurviveUnknownAndMissingFields() throws {
-        let json = #"{"theme": "harbor", "defaultWpm": 450, "touch": "laser"}"#
+        let json = #"{"theme": "harbor", "defaultWpm": 450, "readingControl": "laser"}"#
         let prefs = try JSONDecoder().decode(Preferences.self, from: Data(json.utf8))
         #expect(prefs.theme == .harbor)
         #expect(prefs.defaultWpm == 450)
-        #expect(prefs.touch == .either)
+        #expect(prefs.readingControl == .platformDefault)
+        #expect(prefs.keyBindings.isAllDefault)
         #expect(prefs.wordSize == .medium)
     }
 

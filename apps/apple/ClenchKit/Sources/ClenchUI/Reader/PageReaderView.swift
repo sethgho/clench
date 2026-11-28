@@ -51,7 +51,7 @@ public struct PageReaderView: View {
                     .allowsHitTesting(false)
 
                 VStack(spacing: 8) {
-                    Text(preferences.touch == .tap ? "Tap to read" : "Hold to read")
+                    Text(preferences.readingControl == .hold ? "Hold to read" : "Hold to read, or tap to keep going")
                         .font(.plexSans(16, .medium, relativeTo: .callout)).foregroundStyle(colors.ink)
                     Text("Drag up for faster, down for slower")
                         .font(.plexSans(13, relativeTo: .footnote)).foregroundStyle(colors.mute)
@@ -94,7 +94,8 @@ public struct PageReaderView: View {
         }
         .ignoresSafeArea(edges: .vertical)
         .sensoryFeedback(.selection, trigger: Int(reader.frame.wpm) / 50)
-        .onAppear { gesture.config.touch = preferences.touch }
+        .onChange(of: preferences.readingControl) { _, control in gesture.config.touch = control.touchMode }
+        .onAppear { gesture.config.touch = preferences.readingControl.touchMode }
     }
 
     @ViewBuilder
