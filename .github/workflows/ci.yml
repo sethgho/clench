@@ -66,6 +66,7 @@ jobs:
         with:
           cache-key: tui
       - run: bun install --frozen-lockfile
+      - run: bun run version:check
       - run: bun run test
 
   extension:

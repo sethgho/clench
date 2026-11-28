@@ -1,6 +1,6 @@
 [package]
 name = "clench-core"
-version = "0.1.0"
+version.workspace = true
 description = "Sans-I/O RSVP speed-reading engine: tokenization, pivot alignment, pacing and a host-driven player."
 edition.workspace = true
 rust-version.workspace = true

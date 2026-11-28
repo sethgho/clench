@@ -1,6 +1,6 @@
 [package]
 name = "clench-extract"
-version = "0.1.0"
+version.workspace = true
 description = "Turns web pages, Markdown, plain text and PDFs into clench documents without altering the author's words."
 edition.workspace = true
 rust-version.workspace = true

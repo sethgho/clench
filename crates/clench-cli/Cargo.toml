@@ -1,6 +1,6 @@
 [package]
 name = "clench-cli"
-version = "0.1.0"
+version.workspace = true
 description = "Command-line tool for fetching, extracting and inspecting clench documents."
 edition.workspace = true
 rust-version.workspace = true

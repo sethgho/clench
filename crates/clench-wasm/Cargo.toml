@@ -1,6 +1,6 @@
 [package]
 name = "clench-wasm"
-version = "0.1.0"
+version.workspace = true
 description = "WebAssembly bindings for clench: extraction and a host-clocked reading session."
 edition.workspace = true
 rust-version.workspace = true
