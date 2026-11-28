@@ -14,6 +14,7 @@ export { KEY_WPM_STEP, ReaderController, type Overlay, type ReaderSession, type 
 export { DEFAULT_GESTURE_CONFIG, ReadingGesture, SpeedScale, type GestureConfig, type GestureEffect } from "./gesture"
 export { actionForKey, readerKey, type ReaderKey } from "./input"
 export { minutes, sectionsLabel, speedLine } from "./labels"
+export * from "./bindings"
 export * from "./preferences"
 export { SettingsPanel, type SettingsProps } from "./settings"
 export { READER_CSS } from "./styles"

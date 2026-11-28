@@ -273,6 +273,20 @@ export const READER_CSS = `
 }
 .cr-settings .cr-stepper > output { flex: 1 1 0; text-align: center; font-family: var(--cr-font-mono); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
+.cr-settings .cr-keys-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cr-settings .cr-key-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 44px; }
+.cr-settings .cr-key-name { flex: 1 1 0; min-width: 0; font-size: 15px; }
+.cr-settings .cr-key-bind {
+  min-width: 96px; min-height: 44px; padding: 0 10px; border-radius: 11px; border: 1px solid var(--cr-faint); background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: var(--cr-ink);
+}
+.cr-settings .cr-key-bind[data-capturing] { border-color: var(--cr-accent); color: var(--cr-accent); }
+.cr-settings .cr-key-reset {
+  min-height: 44px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 11px; background: transparent; cursor: pointer; font-size: 13px; color: var(--cr-mute);
+}
+.cr-settings .cr-key-reset:disabled { opacity: 0.4; cursor: default; }
+.cr-settings .cr-key-problem { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--cr-accent); }
+
 /* Wide screens */
 .clench-reader[data-layout="wide"] .cr-dial-marker > span:first-child { width: 44px; height: 4px; }
 

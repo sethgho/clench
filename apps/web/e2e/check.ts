@@ -148,13 +148,19 @@ async function run(browser: Browser, base: string): Promise<void> {
   })
 
   let pivotSpread = 0
-  await check("Read now opens the reader paused; a tap of Space keeps reading and the pivot stays put", async () => {
+  await check("Read now opens the reader paused; by default a tap of Space does not keep reading", async () => {
     await page.getByRole("button", { name: /Read now/ }).click()
     await page.locator(".clench-reader .cr-surface").waitFor()
     assert(!(await isPlaying(page)), "playing before any key")
     await page.locator(".clench-reader .cr-sentence").waitFor()
     await shot(page, "03-paused")
     await page.keyboard.press(" ")
+    await page.waitForTimeout(400)
+    assert(!(await isPlaying(page)), "a tap of Space latched reading in the default hold mode")
+  })
+
+  await check("holding Space reads, and the pivot stays put", async () => {
+    await page.keyboard.down(" ")
     const samples: Array<{ index: number; x: number; word: string }> = []
     const end = Date.now() + 3000
     while (Date.now() < end) {
@@ -175,11 +181,11 @@ async function run(browser: Browser, base: string): Promise<void> {
     const centre = await page.evaluate(() => window.innerWidth / 2)
     assert(Math.abs(xs[0]! - centre) <= 1, `pivot at ${xs[0]} but the centre is ${centre}`)
     await shot(page, "04-reading")
+    await page.keyboard.up(" ")
     return `${indices.size} words, last index ${Math.max(...indices)}, pivot spread ${pivotSpread.toFixed(2)}px, words like "${samples.at(-1)!.word}"`
   })
 
-  await check("the next tap of Space pauses and shows the sentence with the word in ink", async () => {
-    await page.keyboard.press(" ")
+  await check("letting go of Space pauses and shows the sentence with the word in ink", async () => {
     await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing === undefined)
     const current = ((await page.locator(".clench-reader .cr-sentence .cr-current").textContent()) ?? "").trim()
     const word = ((await page.locator(".clench-reader .cr-word").textContent()) ?? "").trim()
@@ -268,9 +274,64 @@ async function run(browser: Browser, base: string): Promise<void> {
     assert(focused === "Settings", `focus went to ${focused}`)
   })
 
-  await check("hiding the tab pauses", async () => {
+  await check("a key rebound in settings reads, the old key stops, conflicts are refused, hints follow, and it persists", async () => {
+    await page.getByRole("button", { name: "Settings" }).click()
+    const dialog = page.getByRole("dialog", { name: "Settings" })
+    const keys = dialog.getByRole("group", { name: "Keys" })
+    await keys.getByRole("button", { name: /^Hold to read: Space/ }).click()
+    await page.keyboard.press("ArrowUp")
+    const problem = (await keys.getByRole("alert").innerText()).trim()
+    assert(/already used for Faster/.test(problem), `conflict message was "${problem}"`)
+    await page.keyboard.press("f")
+    await keys.getByRole("button", { name: /^Hold to read: F/ }).waitFor()
+    await dialog.getByRole("button", { name: "Done" }).click()
+    await dialog.waitFor({ state: "detached" })
     await page.locator(".clench-reader .cr-surface").focus()
     await page.keyboard.press(" ")
+    await page.keyboard.down(" ")
+    await page.waitForTimeout(300)
+    assert(!(await isPlaying(page)), "the old Space key still reads")
+    await page.keyboard.up(" ")
+    await page.keyboard.down("f")
+    await page.waitForTimeout(600)
+    assert(await isPlaying(page), "the rebound key does not read")
+    await page.keyboard.up("f")
+    await page.waitForTimeout(50)
+    assert(!(await isPlaying(page)), "still playing after the rebound key was released")
+    const hint = (await page.locator(".clench-reader .cr-hint-main").textContent()) ?? ""
+    assert(/Hold\s+F\s+to read/.test(hint), `hint was "${hint}"`)
+    await page.reload()
+    await engineReady(page)
+    await pasteAndRead(page, fixture)
+    await page.getByRole("button", { name: /Read now/ }).click()
+    await page.locator(".clench-reader .cr-surface").waitFor()
+    await page.keyboard.down("f")
+    await page.waitForTimeout(600)
+    assert(await isPlaying(page), "the rebound key was not kept after a reload")
+    await page.keyboard.up("f")
+    await page.getByRole("button", { name: "Settings" }).click()
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Reset all" }).click()
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: /^Hold to read: Space/ }).waitFor()
+    await page.keyboard.press("Escape")
+  })
+
+  await check("Hold or tap lets a tap of Space keep reading and the next tap stop", async () => {
+    await page.getByRole("button", { name: "Settings" }).click()
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("group", { name: "Reading control" }).getByRole("button", { name: "Hold or tap" }).click()
+    await page.keyboard.press("Escape")
+    await page.locator(".clench-reader .cr-surface").focus()
+    await page.keyboard.press(" ")
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing !== undefined)
+    await page.keyboard.press(" ")
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing === undefined)
+    await page.getByRole("button", { name: "Settings" }).click()
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("group", { name: "Reading control" }).getByRole("button", { name: "Hold", exact: true }).click()
+    await page.keyboard.press("Escape")
+  })
+
+  await check("hiding the tab pauses", async () => {
+    await page.locator(".clench-reader .cr-surface").focus()
+    await page.keyboard.down(" ")
     await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing !== undefined)
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" })
@@ -280,6 +341,7 @@ async function run(browser: Browser, base: string): Promise<void> {
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
     })
+    await page.keyboard.up(" ")
   })
 
   await check("q closes the reader", async () => {
@@ -439,8 +501,17 @@ async function run(browser: Browser, base: string): Promise<void> {
       await m.locator(".clench-reader .cr-surface").waitFor()
       if (width === 375) await shot(m, "13-mobile-paused")
       await m.locator(".clench-reader .cr-surface").tap()
+      await m.waitForTimeout(600)
+      assert(!(await isPlaying(m)), "a tap kept reading in the default hold mode")
+      await m.getByRole("button", { name: "Settings" }).tap()
+      const sheet = m.getByRole("dialog", { name: "Settings" })
+      assert((await sheet.getByRole("group", { name: "Keys" }).count()) === 0, "key bindings shown on a touch device")
+      await sheet.getByRole("group", { name: "Reading control" }).getByRole("button", { name: "Hold or tap" }).tap()
+      await sheet.getByRole("button", { name: "Done" }).tap()
+      await sheet.waitFor({ state: "detached" })
+      await m.locator(".clench-reader .cr-surface").tap()
       await m.waitForTimeout(1500)
-      assert(await isPlaying(m), "a tap did not keep reading")
+      assert(await isPlaying(m), "a tap did not keep reading in hold or tap mode")
       await noHorizontalScroll(m)
       if (width === 375) await shot(m, "14-mobile-reading")
       await m.locator(".clench-reader .cr-surface").tap()

@@ -14,7 +14,7 @@ function memory(initial: Record<string, unknown> = {}): StorageArea & { data: Re
 describe("settings in chrome.storage.local", () => {
   test("round-trip", async () => {
     const area = memory()
-    const prefs = { ...DEFAULT_PREFERENCES, theme: "graphite" as const, spaceBar: "toggle" as const, defaultWpm: 500 }
+    const prefs = { ...DEFAULT_PREFERENCES, theme: "graphite" as const, readingControl: "holdOrTap" as const, defaultWpm: 500 }
     await savePreferences(area, prefs)
     expect(area.data[PREFERENCES_KEY]).toEqual(prefs)
     expect(await loadPreferences(area)).toEqual(prefs)

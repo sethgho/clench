@@ -25,8 +25,19 @@ function setup(text = PROSE, options: { onClose?: () => void; onWpmChange?: (wpm
   return { session, clock, controller, states, word }
 }
 
+const CODES: Record<string, string> = {
+  " ": "Space",
+  "[": "BracketLeft",
+  "]": "BracketRight",
+  ",": "Comma",
+  ".": "Period",
+  "?": "Slash",
+}
+
+/** A key event as a browser reports it, on a US layout. */
 const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) => ({
   key: k,
+  code: CODES[k] ?? (/^[a-z]$/.test(k) ? `Key${k.toUpperCase()}` : /^[0-9]$/.test(k) ? `Digit${k}` : k),
   ctrlKey: false,
   metaKey: false,
   altKey: false,
@@ -77,7 +88,7 @@ describe("reader keys", () => {
     expect(readerKey(key("ArrowRight", { shiftKey: true }), "down")).toEqual({ type: "action", action: { type: "nextParagraph" } })
     expect(readerKey(key("]"), "down")).toEqual({ type: "action", action: { type: "nextParagraph" } })
     expect(readerKey(key("?", { shiftKey: true }), "down")).toEqual({ type: "action", action: { type: "help" } })
-    expect(readerKey(key("q"), "down")).toEqual({ type: "action", action: { type: "quit" } })
+    expect(readerKey(key("q"), "down")).toEqual({ type: "escape" })
     expect(readerKey(key("7"), "down")).toEqual({ type: "action", action: { type: "jump", tenth: 7 } })
     expect(readerKey(key(" ", { metaKey: true }), "down")).toBeUndefined()
     expect(readerKey(key("Tab"), "down")).toBeUndefined()
