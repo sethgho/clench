@@ -4,9 +4,10 @@ import ClenchKit
 import SwiftUI
 
 /// The Mac reader (Mac full-screen reader, speed tape and map hover
-/// boards): hold Space or the mouse button to read, scroll or the up and
-/// down arrows for speed, left and right by sentence, point at the map to
-/// see a section and click to go there, Esc to leave.
+/// boards): hold the read key (Space) or the mouse button to read, scroll or
+/// the speed keys (up and down) for speed, the sentence keys (left and right)
+/// by sentence, point at the map to see a section and click to go there, the
+/// leave key (Esc) to leave. The keys are set in Settings.
 struct MacReaderView: View {
     let reader: ReaderModel
     let title: String
@@ -23,6 +24,7 @@ struct MacReaderView: View {
     @State private var stripHide: Task<Void, Never>?
     @State private var mouseDown: (y: CGFloat, wpm: Int, dragging: Bool)?
     @State private var wheelMonitor: Any?
+    @State private var readKey = ReadingKey()
 
     private var paused: Bool { !reader.isPlaying }
 
@@ -37,7 +39,7 @@ struct MacReaderView: View {
                 Rectangle().fill(.clear).contentShape(.rect)
                     .gesture(mouseGesture)
                     .accessibilityElement()
-                    .accessibilityLabel("Hold Space or the mouse button to read. Scroll or use the up and down arrows to change speed.")
+                    .accessibilityLabel("Hold \(preferences.keyBindings[.read].label) or the mouse button to read. Scroll or press \(preferences.keyBindings[.speedUp].label) and \(preferences.keyBindings[.speedDown].label) to change speed.")
                     .accessibilityAction { reader.toggle() }
 
                 WordView(frame: reader.frame, size: preferences.wordSize.points * 2)
@@ -114,20 +116,26 @@ struct MacReaderView: View {
         .onDisappear { removeWheel() }
         .onChange(of: reader.isPlaying) { _, playing in
             if playing { NSCursor.setHiddenUntilMouseMoves(true) }
+            if !playing, readKey.latched, !readKey.pressed { readKey.reset() }
         }
     }
 
     private var hints: some View {
-        VStack(spacing: 12) {
+        let keys = preferences.keyBindings
+        return VStack(spacing: 12) {
             HStack(spacing: 10) {
-                Text("Hold"); Keycap("Space"); Text("to read")
+                Text(preferences.readingControl == .hold ? "Hold" : "Hold or tap")
+                Keycap(keys[.read].label)
+                Text(preferences.readingControl == .hold ? "to read" : "to read, tap again to stop")
             }
             .font(.plexSans(17, .medium, relativeTo: .headline))
             .foregroundStyle(colors.ink)
             HStack(spacing: 18) {
                 Text("Scroll up for faster, down for slower")
-                HStack(spacing: 6) { Keycap("←"); Keycap("→"); Text("sentence") }
-                HStack(spacing: 6) { Keycap("Esc"); Text("leave") }
+                HStack(spacing: 6) {
+                    Keycap(keys[.previousSentence].label); Keycap(keys[.nextSentence].label); Text("sentence")
+                }
+                HStack(spacing: 6) { Keycap(keys[.leave].label); Text("leave") }
             }
             .font(.plexSans(13, relativeTo: .footnote))
             .foregroundStyle(colors.mute)
@@ -140,31 +148,40 @@ struct MacReaderView: View {
     // MARK: - Input
 
     private func key(_ press: KeyPress) -> KeyPress.Result {
+        guard let action = preferences.keyBindings.action(for: press) else { return .ignored }
         let down = press.phase == .down
-        switch press.key {
-        case .space:
-            switch preferences.spaceBar {
-            case .hold:
-                if down, !reader.isPlaying { reader.play() }
-                if press.phase == .up { reader.pause() }
-            case .toggle:
-                if down { reader.toggle() }
-            }
-            return .handled
-        case .upArrow where down || press.phase == .repeat:
-            nudge(10); return .handled
-        case .downArrow where down || press.phase == .repeat:
-            nudge(-10); return .handled
-        case .leftArrow where down || press.phase == .repeat:
-            step(-1); return .handled
-        case .rightArrow where down || press.phase == .repeat:
-            step(1); return .handled
-        case .escape where down:
+        let held = down || press.phase == .repeat
+        switch action {
+        case .read:
+            readKey.control = preferences.readingControl
+            let now = ReadingSurface.now
+            if down { apply(readKey.down(time: now, playing: reader.isPlaying)) }
+            if press.phase == .up { apply(readKey.up(time: now)) }
+        case .speedUp where held:
+            nudge(10)
+        case .speedDown where held:
+            nudge(-10)
+        case .previousSentence where held:
+            step(-1)
+        case .nextSentence where held:
+            step(1)
+        case .leave where down:
+            readKey.reset()
             reader.pause()
             onClose()
-            return .handled
         default:
-            return .ignored
+            break
+        }
+        return .handled
+    }
+
+    private func apply(_ effects: [ReadingGesture.Effect]) {
+        for effect in effects {
+            switch effect {
+            case .play: reader.play()
+            case .pause: reader.pause()
+            case .setWpm, .stepSentence: break
+            }
         }
     }
 

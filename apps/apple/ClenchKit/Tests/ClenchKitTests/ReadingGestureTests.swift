@@ -83,6 +83,72 @@ import Testing
         #expect(!g.latched)
     }
 
+    @Test func readingControlPicksTheTouchModel() {
+        #expect(Preferences.ReadingControl.hold.touchMode == .hold)
+        #expect(Preferences.ReadingControl.holdOrTap.touchMode == .either)
+
+        var config = ReadingGesture.Config()
+        config.touch = Preferences.ReadingControl.hold.touchMode
+        var g = ReadingGesture(config: config)
+        #expect(g.down(x: 0, y: 0, time: 0, playing: false, wpm: 320) == [.play])
+        #expect(g.up(time: 0.05) == [.pause], "a quick tap stops when lifted")
+        #expect(!g.latched)
+        #expect(g.down(x: 0, y: 0, time: 1, playing: false, wpm: 320) == [.play], "so the next touch starts again")
+    }
+
+    @Test func platformDefaultControl() {
+        #if os(iOS)
+        #expect(Preferences.ReadingControl.platformDefault == .hold)
+        #else
+        #expect(Preferences.ReadingControl.platformDefault == .holdOrTap)
+        #endif
+        #expect(Preferences().readingControl == .platformDefault)
+    }
+
+    @Test func holdKeyReadsWhileDown() {
+        var k = ReadingKey(control: .hold)
+        #expect(k.down(time: 0, playing: false) == [.play])
+        #expect(k.up(time: 0.05) == [.pause], "a quick press does not latch")
+        #expect(!k.latched)
+        #expect(k.down(time: 1, playing: false) == [.play])
+        #expect(k.up(time: 3) == [.pause])
+    }
+
+    @Test func holdOrTapKeyLatchesOnAQuickPress() {
+        var k = ReadingKey(control: .holdOrTap)
+        #expect(k.down(time: 0, playing: false) == [.play])
+        #expect(k.up(time: 0.1) == [])
+        #expect(k.latched)
+        #expect(k.down(time: 2, playing: true) == [.pause])
+        #expect(k.up(time: 2.05) == [])
+        #expect(!k.latched)
+    }
+
+    @Test func holdOrTapKeyStillReadsWhileHeld() {
+        var k = ReadingKey(control: .holdOrTap)
+        #expect(k.down(time: 0, playing: false) == [.play])
+        #expect(k.up(time: 1) == [.pause])
+        #expect(!k.latched)
+    }
+
+    @Test func keyRepeatsAndStrayReleasesAreIgnored() {
+        var k = ReadingKey(control: .hold)
+        #expect(k.up(time: 0) == [])
+        _ = k.down(time: 0, playing: false)
+        #expect(k.down(time: 0.1, playing: true) == [])
+        #expect(k.up(time: 1) == [.pause])
+    }
+
+    @Test func aKeyLatchEndsWhenReadingStoppedElsewhere() {
+        var k = ReadingKey(control: .holdOrTap)
+        _ = k.down(time: 0, playing: false)
+        _ = k.up(time: 0.1)
+        #expect(k.down(time: 5, playing: false) == [.play])
+        #expect(k.up(time: 6) == [.pause])
+        k.reset()
+        #expect(!k.latched && !k.pressed)
+    }
+
     @Test func tapOnlyModeTogglesOnTap() {
         var config = ReadingGesture.Config()
         config.touch = .tap

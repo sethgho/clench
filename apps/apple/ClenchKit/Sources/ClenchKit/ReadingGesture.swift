@@ -138,6 +138,59 @@ public struct ReadingGesture: Sendable {
     }
 }
 
+/// The read key's model, the keyboard counterpart of ``ReadingGesture``.
+/// Key repeats must not be fed to it.
+///
+/// * ``Preferences/ReadingControl/hold``: reading lasts while the key is down.
+/// * ``Preferences/ReadingControl/holdOrTap``: a quick press latches
+///   reading; the next press pauses it.
+public struct ReadingKey: Sendable {
+    public var control: Preferences.ReadingControl
+    public var tapDuration: TimeInterval = 0.22
+    public private(set) var pressed = false
+    public private(set) var latched = false
+
+    private var downAt: TimeInterval = 0
+    private var startedPlaying = false
+
+    public init(control: Preferences.ReadingControl = .platformDefault) {
+        self.control = control
+    }
+
+    public mutating func down(time: TimeInterval, playing: Bool) -> [ReadingGesture.Effect] {
+        guard !pressed else { return [] }
+        pressed = true
+        downAt = time
+        if latched && playing {
+            latched = false
+            startedPlaying = false
+            return [.pause]
+        }
+        latched = false
+        startedPlaying = true
+        return playing ? [] : [.play]
+    }
+
+    public mutating func up(time: TimeInterval) -> [ReadingGesture.Effect] {
+        guard pressed else { return [] }
+        pressed = false
+        guard startedPlaying else { return [] }
+        startedPlaying = false
+        if control == .holdOrTap, time - downAt < tapDuration {
+            latched = true
+            return []
+        }
+        return [.pause]
+    }
+
+    /// Reading stopped for another reason (finished, Esc): forget the latch.
+    public mutating func reset() {
+        pressed = false
+        latched = false
+        startedPlaying = false
+    }
+}
+
 /// The speed dial's scale: ticks every 50 wpm over the engine's range, a
 /// major tick every 100, and where a speed sits on it.
 public struct SpeedScale: Sendable, Equatable {
