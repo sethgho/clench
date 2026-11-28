@@ -16,6 +16,7 @@ struct SplitLibraryView: View {
     @State private var selection: UUID?
     @State private var clipboard = ClipboardWatch()
     @State private var dropTargeted = false
+    @State private var addText = ""
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -95,6 +96,7 @@ struct SplitLibraryView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    AddField(text: $addText, onAdd: addTyped).padding(.top, 14)
                     BudgetChips(budget: $budget).padding(.top, 14)
                     if clipboard.hasLink {
                         ClipboardCard { model.add(.url($0, title: nil)) }.padding(.top, 12)
@@ -143,7 +145,7 @@ struct SplitLibraryView: View {
             .scrollIndicators(.never)
 
             #if os(macOS)
-            Text("Drop a link, PDF or text file anywhere in this window to save it.")
+            Text("Paste (⌘V) or drop a link, text or file anywhere in this window to save it. ⇧⌘V reads the clipboard now; ⌘O opens a PDF or HTML file.")
                 .font(.plexSans(13, relativeTo: .footnote))
                 .foregroundStyle(colors.mute)
                 .lineSpacing(5)
@@ -167,22 +169,22 @@ struct SplitLibraryView: View {
         Button("Delete", role: .destructive) { model.remove([item.id]) }
     }
 
+    private func addTyped() {
+        guard let payload = PasteboardInput.text(addText) else { return }
+        if let item = model.add(payload) { selection = item.id }
+        addText = ""
+    }
+
     private func save(_ url: URL) {
-        if url.isFileURL {
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else { return }
-            let type = UTType(filenameExtension: url.pathExtension)
-            let contentType: String? = if type?.conforms(to: .pdf) == true {
-                "application/pdf"
-            } else if type?.conforms(to: .html) == true {
-                "text/html"
-            } else {
-                nil
-            }
-            model.add(.file(data, contentType: contentType, name: url.lastPathComponent))
-        } else if url.scheme == "http" || url.scheme == "https" {
-            model.add(.url(url, title: nil))
+        guard let input = PasteboardInput.resolve(urls: [url], string: nil) else { return }
+        switch input {
+        case let .payload(payload):
+            model.add(payload)
+        case let .file(file):
+            let access = file.startAccessingSecurityScopedResource()
+            defer { if access { file.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: file) else { return }
+            model.add(PasteboardInput.file(data, at: file))
         }
     }
 }

@@ -8,6 +8,8 @@ import SwiftUI
 /// * `-clench-demo` fills an empty queue with sample items.
 /// * `-clench-screen reader|settings|peek|finished|end` opens that screen.
 /// * `-clench-reader dial|scrub|strip|playing` shows the reader in that state.
+/// * `-clench-paste add|read` (macOS) queues the clipboard at launch, as
+///   Edit > Paste or Read Clipboard would.
 enum Demo {
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
 

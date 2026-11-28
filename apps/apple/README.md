@@ -196,7 +196,8 @@ The iOS 27.1 SDK has a public hinge API: SwiftUI's
 
 Debug builds accept `-clench-demo` (fill an empty queue with sample
 items), `-clench-screen reader|settings|peek|finished|search|end`,
-`-clench-reader dial|scrub|strip|playing` and `-clench-layout page|stand`,
+`-clench-reader dial|scrub|strip|playing`, `-clench-layout page|stand` and (macOS)
+`-clench-paste add|read` (queue the clipboard as Paste or Read Clipboard would),
 for screenshots and manual checks (`Clench/Demo.swift`).
 
 ## Known limitations

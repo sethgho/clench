@@ -159,6 +159,14 @@ struct ClipboardCard: View {
                 Text("Paste it to save for later").font(.plexSans(15, .medium, relativeTo: .body)).foregroundStyle(colors.ink)
             }
             Spacer(minLength: 0)
+            #if os(macOS)
+            Button("Paste") {
+                if case let .payload(.url(url, _))? = MacInput.pasteboardInput() { onPaste(url) }
+            }
+            .buttonBorderShape(.roundedRectangle(radius: 12))
+            .tint(colors.ink)
+            .frame(minHeight: 44)
+            #else
             PasteButton(payloadType: URL.self) { urls in
                 if let url = urls.first { onPaste(url) }
             }
@@ -166,6 +174,7 @@ struct ClipboardCard: View {
             .buttonBorderShape(.roundedRectangle(radius: 12))
             .tint(colors.ink)
             .frame(minHeight: 44)
+            #endif
         }
         .padding(.vertical, 12)
         .padding(.leading, 16)
@@ -295,6 +304,46 @@ final class ClipboardWatch {
         ) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        #elseif os(macOS)
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
         #endif
+    }
+}
+
+/// "Add link or text": type or paste a link, or any text, and press Return.
+struct AddField: View {
+    @Binding var text: String
+    let onAdd: () -> Void
+    @Environment(\.colors) private var colors
+
+    private var canAdd: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Add link or text", text: $text, prompt: Text("Add link or text").foregroundStyle(colors.mute))
+                .textFieldStyle(.plain)
+                .font(.plexSans(14, relativeTo: .body))
+                .foregroundStyle(colors.ink)
+                .onSubmit(onAdd)
+                .accessibilityLabel("Add a link or text to the library")
+                .padding(.horizontal, 10)
+                .frame(minHeight: 34)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(colors.faint, lineWidth: 1))
+            Button("Add", action: onAdd)
+                .buttonStyle(.plain)
+                .font(.plexSans(14, .medium, relativeTo: .body))
+                .foregroundStyle(canAdd ? colors.bg : colors.mute)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .background(canAdd ? colors.ink : colors.faint, in: .rect(cornerRadius: 10))
+                .disabled(!canAdd)
+        }
     }
 }

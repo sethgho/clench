@@ -26,9 +26,7 @@ struct ClenchApp: App {
         }
         .defaultSize(width: 1120, height: 720)
         .commands {
-            CommandGroup(after: .pasteboard) {
-                PasteCommand(model: model)
-            }
+            MacEditCommands(model: model)
         }
 
         WindowGroup("Reader", id: "reader", for: UUID.self) { $id in
@@ -70,6 +68,17 @@ struct MacLibraryWindow: View {
 
     var body: some View {
         SplitLibraryView(onSettings: { openSettings() })
+            .background(WindowReader { MacInput.libraryWindow = $0 })
+            .alert("clench", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
+                Button("OK") { model.message = nil }
+            } message: {
+                Text(model.message ?? "")
+            }
+            #if DEBUG
+            .onAppear {
+                if let mode = Demo.value("-clench-paste") { MacInput.addClipboard(to: model, read: mode == "read") }
+            }
+            #endif
             .onChange(of: model.reading) { _, id in
                 guard let id else { return }
                 openWindow(id: "reader", value: id)
@@ -112,22 +121,6 @@ struct MacReaderWindow: View {
         } else {
             window.close()
         }
-    }
-}
-
-struct PasteCommand: View {
-    let model: AppModel
-
-    var body: some View {
-        Button("Save Clipboard for Later") {
-            let pb = NSPasteboard.general
-            if let url = pb.readObjects(forClasses: [NSURL.self])?.first as? URL {
-                model.add(.url(url, title: nil))
-            } else if let text = pb.string(forType: .string), let payload = ShareInput.payload(fromPaste: text) {
-                model.add(payload)
-            }
-        }
-        .keyboardShortcut("v", modifiers: [.command, .shift])
     }
 }
 #endif
