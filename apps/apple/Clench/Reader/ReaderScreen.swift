@@ -11,6 +11,7 @@ struct ReaderScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colors) private var colors
     @State private var settings = false
+    @State private var signingIn: QueueItem?
 
     var body: some View {
         Group {
@@ -19,6 +20,13 @@ struct ReaderScreen: View {
             } else {
                 Text("The queue is unavailable.").foregroundStyle(colors.mute)
             }
+        }
+        .sheet(item: $signingIn) { item in
+            SignInSheet(item: item, onDone: {
+                signingIn = nil
+                onClose()
+            })
+            .clenchTheme(model.preferences)
         }
         .sheet(isPresented: $settings) {
             SettingsView(onClose: { settings = false })
@@ -36,6 +44,6 @@ struct ReaderScreen: View {
             takeSeek: { model.takeSeek($0) },
             save: { model.save(id: $0, reader: $1) },
             openNext: { model.reading = $0.id },
-            signIn: { model.signIn($0) })
+            signIn: { signingIn = $0 })
     }
 }

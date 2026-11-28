@@ -38,6 +38,11 @@ struct RootView: View {
             .presentationBackground(Color(model.preferences.palette(systemDark: systemDark).bg))
             .clenchTheme(model.preferences)
         }
+        .sheet(item: $model.signingIn) { item in
+            SignInSheet(item: item, onDone: { model.signingIn = nil })
+                .environment(model)
+                .clenchTheme(model.preferences)
+        }
         .sheet(isPresented: $pasting) {
             PasteView().clenchTheme(model.preferences)
         }
@@ -55,6 +60,9 @@ struct RootView: View {
 #if DEBUG
 extension RootView {
     private func openDemoScreen() {
+        if let address = Demo.value("-clench-render"), let url = URL(string: address) {
+            Task { await Demo.render(url) }
+        }
         guard let screen = Demo.screen else { return }
         let current = model.shelves().current
         switch screen {

@@ -1,11 +1,6 @@
 import ClenchKit
 import Foundation
 import Observation
-#if os(iOS)
-import UIKit
-#elseif os(macOS)
-import AppKit
-#endif
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
@@ -18,6 +13,8 @@ final class AppModel {
     /// The item open in the reader (iPhone, iPad: full screen).
     var reading: QueueItem.ID?
     var message: String?
+    /// The item whose site the sign-in sheet is open for.
+    var signingIn: QueueItem?
     /// Where to start an item that is being opened at a section.
     @ObservationIgnored private var pendingSeek: [UUID: Int] = [:]
     /// Items being downloaded or summarized now.
@@ -143,14 +140,41 @@ final class AppModel {
         reloadWidgets()
     }
 
-    /// Offers a way past a sign-in wall: opens the page in the browser.
+    /// Opens the sign-in sheet for an item that hit a sign-in wall.
     func signIn(_ item: QueueItem) {
-        guard let url = item.url else { return }
-        #if os(iOS)
-        UIApplication.shared.open(url)
-        #elseif os(macOS)
-        NSWorkspace.shared.open(url)
-        #endif
+        guard item.url != nil else { return }
+        signingIn = item
+    }
+
+    /// Renders `item`'s page with the signed-in web session and, when the
+    /// engine finds the content there rather than a wall, stores the
+    /// rendered DOM as the item's content and reads it in again.
+    func readSignedIn(_ item: QueueItem) {
+        guard let store, let url = item.url else { return }
+        readingIn.insert(item.id)
+        Task { [weak self] in
+            do {
+                let page = try await PageRenderer().render(url)
+                let data = Data(page.html.utf8), type = "text/html; charset=utf-8"
+                let doc = try? DocumentLoader.extract(data, contentType: type, url: page.url)
+                guard let doc, !doc.signInRequired else {
+                    // Keep what was saved; the rendered page is no better.
+                    self?.message = "\(item.host ?? "The site") still shows a sign-in wall. Sign in again, or read the saved page."
+                    self?.readingIn.remove(item.id)
+                    return
+                }
+                try store.setContent(id: item.id, data: data, contentType: type)
+                _ = try store.update(id: item.id) {
+                    $0.summary = nil
+                    $0.failure = nil
+                }
+            } catch {
+                self?.message = "Could not load the page signed in: \(error.localizedDescription)"
+            }
+            guard let self else { return }
+            self.readingIn.remove(item.id)
+            self.reload()
+        }
     }
 
     func retry(_ id: UUID) {

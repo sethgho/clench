@@ -8,9 +8,23 @@ import SwiftUI
 /// * `-clench-demo` fills an empty queue with sample items.
 /// * `-clench-screen reader|settings|peek|finished|end` opens that screen.
 /// * `-clench-reader dial|scrub|strip|playing` shows the reader in that state.
+/// * `-clench-render <url>` (iOS) renders the URL with the signed-in web
+///   session and prints how it settled and what the engine extracted.
 /// * `-clench-paste add|read` (macOS) queues the clipboard at launch, as
 ///   Edit > Paste or Read Clipboard would.
 enum Demo {
+    @MainActor
+    static func render(_ url: URL) async {
+        do {
+            let page = try await PageRenderer().render(url)
+            let doc = try DocumentLoader.extract(Data(page.html.utf8), contentType: "text/html; charset=utf-8", url: page.url)
+            print("clench-render: \(page.html.utf8.count) bytes, settled \(page.settledAfter.map { String(format: "%.1fs", $0) } ?? "never"); "
+                + "\(doc.wordCount) words, partial \(doc.partial), sign-in \(doc.signInRequired)")
+        } catch {
+            print("clench-render: failed: \(error)")
+        }
+    }
+
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
     static func value(_ name: String) -> String? {

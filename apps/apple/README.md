@@ -187,7 +187,31 @@ normally needed).
 - **URL scheme.** `clench://read?id=<uuid>` opens an item and
   `clench://queue` the queue.
 
-## Two-screen phones
+## Signed-in sites
+
+For a page behind a sign-in wall, **Sign in** (library row, detail, or the
+reader's wall screen) opens a sheet with a visible `WKWebView` at the page,
+using the app's persistent `WKWebsiteDataStore.default()`. **Done** adds
+the host to Settings > Signed-in sites and renders the item in an
+offscreen `WKWebView` on the same store (`Clench/SignIn/PageRenderer.swift`):
+it polls `document.readyState` and `document.body.innerText.length` every
+500 ms and takes `document.documentElement.outerHTML` once the page is
+complete, has at least 200 characters of text and has stopped growing for
+three polls, or after 20 s. The HTML goes through the engine's
+`extract(bytes, "text/html", url)`; only if the engine finds content rather
+than a wall is it stored as the item's content and read in again.
+Settings lists each site with whether cookies are still stored for it, and
+**Sign out** deletes that host's cookies and website data records.
+Debug builds add "Export a rendered page" there (save the rendered DOM to
+add under `fixtures/`), and `-clench-render <url>` prints how a page
+rendered and what the engine read from it.
+
+The share extension does not render signed in: web data stores live in the
+process's own container (`WKWebsiteDataStore.dataStoreForIdentifier:` in
+the iOS 27.1 SDK takes only an `NSUUID`, with no App Group parameter), so
+it shows "Needs sign-in" and asks you to sign in from the app.
+
+
 
 The iOS 27.1 SDK has a public hinge API: SwiftUI's
 `onHingeChange(isEnabled:_:)` with `DeviceHingeContext` and
@@ -239,5 +263,17 @@ for screenshots and manual checks (`Clench/Demo.swift`).
 - **Clipboard suggestion.** The library checks only whether the clipboard
   holds a link (no permission needed) and offers the system Paste button,
   so it cannot show the link's title before it is pasted.
+- **Signed-in rendering is a spike.** It has not been tried with a real
+  signed-in session. Signed out, X's page renders to a sign-in wall in
+  WebKit (flagged, nothing stored), while the plain HTTP response carries
+  the whole article, which the engine now reads. X's Terms of Service
+  (effective October 9, 2026, https://x.com/en/tos) say you may not
+  "access or search or attempt to access or search the Services by any
+  means (automated or otherwise) other than through our currently
+  available, published interfaces ... (NOTE: crawling or scraping the
+  Services in any form, for any purpose without our prior written consent
+  is expressly prohibited)". Whether rendering one page the user chose, in
+  their own session, falls under that is a legal question this project has
+  not answered.
 - **Mac global shortcut** ("Shortcut to read or save" in the Mac settings
   design) is not implemented.

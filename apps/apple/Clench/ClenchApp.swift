@@ -69,6 +69,11 @@ struct MacLibraryWindow: View {
     var body: some View {
         SplitLibraryView(onSettings: { openSettings() })
             .background(WindowReader { MacInput.libraryWindow = $0 })
+            .sheet(item: Binding(get: { model.signingIn }, set: { model.signingIn = $0 })) { item in
+                SignInSheet(item: item, onDone: { model.signingIn = nil })
+                    .environment(model)
+                    .clenchTheme(model.preferences)
+            }
             .alert("clench", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
                 Button("OK") { model.message = nil }
             } message: {

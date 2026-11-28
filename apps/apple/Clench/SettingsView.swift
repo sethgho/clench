@@ -58,6 +58,7 @@ struct SettingsView: View {
                                     selection: $model.preferences.tapeSide)
                     #endif
                     defaultSpeed($model.preferences.defaultWpm)
+                    SignedInSitesView()
                     about
                 }
             }
