@@ -133,24 +133,7 @@ final class AppModel {
     /// Records where reading stopped, with the engine's summary at that point.
     func save(id: UUID, reader: ReaderModel) {
         guard let store else { return }
-        let finished = reader.state == .finished
-        let summary = reader.summary()
-        let index = Int(reader.frame.index), wpm = Int(reader.frame.wpm), words = reader.wordCount
-        _ = try? store.update(id: id) { item in
-            item.position = .init(index: index, wpm: wpm, lastRead: .now)
-            item.wordCount = words
-            item.summary = summary
-            item.failure = nil
-            if finished {
-                item.state = .done
-                item.finished = .now
-            } else {
-                item.state = .reading
-            }
-            if DocumentLoader.isFallbackTitle(item.title, for: item), !summary.title.isEmpty {
-                item.title = summary.title
-            }
-        }
+        _ = try? store.recordProgress(id: id, reader: reader)
         reload()
         reloadWidgets()
     }

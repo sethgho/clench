@@ -1,15 +1,21 @@
 import ClenchKit
-import ClenchUI
 import SwiftUI
 
 /// The word beside its page (Duo open board), for a two-screen phone opened
 /// flat, an iPad, or any wide window: the current block on the left with
 /// the word in the accent, the word reader and map on the right.
-struct PageReaderView: View {
+public struct PageReaderView: View {
     let reader: ReaderModel
     let title: String
     let onClose: () -> Void
-    let onSettings: () -> Void
+    let onSettings: (() -> Void)?
+
+    public init(reader: ReaderModel, title: String, onClose: @escaping () -> Void, onSettings: (() -> Void)?) {
+        self.reader = reader
+        self.title = title
+        self.onClose = onClose
+        self.onSettings = onSettings
+    }
 
     @Environment(\.colors) private var colors
     @Environment(\.preferences) private var preferences
@@ -18,7 +24,7 @@ struct PageReaderView: View {
     @State private var dialShown = false
     @State private var dialHide: Task<Void, Never>?
 
-    var body: some View {
+    public var body: some View {
         GeometryReader { geo in
             let half = geo.size.width / 2
             let mapTop: CGFloat = 40
@@ -64,7 +70,9 @@ struct PageReaderView: View {
                         .foregroundStyle(colors.ink)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    IconButton(glyph: .sliders, label: "Settings", action: onSettings)
+                    if let onSettings {
+                        IconButton(glyph: .sliders, label: "Settings", action: onSettings)
+                    }
                 }
                 .frame(width: max(0, half - 68))
                 .position(x: half + 12 + (half - 68) / 2, y: 28 + 22)
@@ -120,14 +128,19 @@ struct PageReaderView: View {
 /// Hands-free reading on a propped-up foldable (Duo stand board): the word
 /// and map on the top half, and on the bottom half one large button to
 /// pause or resume and a speed slider.
-struct StandReaderView: View {
+public struct StandReaderView: View {
     let reader: ReaderModel
     let title: String
+
+    public init(reader: ReaderModel, title: String) {
+        self.reader = reader
+        self.title = title
+    }
 
     @Environment(\.colors) private var colors
     @Environment(\.preferences) private var preferences
 
-    var body: some View {
+    public var body: some View {
         GeometryReader { geo in
             let top = geo.size.height / 2
             ZStack(alignment: .topLeading) {

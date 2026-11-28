@@ -132,3 +132,9 @@ struct PreviewReader<Content: View>: View {
         .clenchTheme(model.preferences)
         .onAppear { ClenchFonts.register() }
 }
+
+#Preview("Reader, paused") {
+    PreviewReader { reader in
+        PhoneReaderView(reader: reader, title: "Nature", showsIntro: false, onClose: {}, onSettings: {})
+    }
+}

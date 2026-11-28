@@ -1,18 +1,27 @@
 import ClenchKit
-import ClenchUI
 import SwiftUI
 
 /// The touch reader (Reader, Speed dial, Terrain scrub boards): press and
 /// hold anywhere to read, tap to keep reading, drag up or down for speed and
 /// sideways by sentence, and scrub the document map on the right edge.
-struct PhoneReaderView: View {
+public struct PhoneReaderView: View {
     let reader: ReaderModel
     let title: String
     /// The second line of the hints under the word.
     var hint = "Drag up or down for speed, sideways by sentence"
     var showsIntro = true
     let onClose: () -> Void
-    let onSettings: () -> Void
+    let onSettings: (() -> Void)?
+
+    public init(reader: ReaderModel, title: String, hint: String = "Drag up or down for speed, sideways by sentence",
+                showsIntro: Bool = true, onClose: @escaping () -> Void, onSettings: (() -> Void)?) {
+        self.reader = reader
+        self.title = title
+        self.hint = hint
+        self.showsIntro = showsIntro
+        self.onClose = onClose
+        self.onSettings = onSettings
+    }
 
     @Environment(\.colors) private var colors
     @Environment(\.preferences) private var preferences
@@ -30,7 +39,7 @@ struct PhoneReaderView: View {
 
     private var paused: Bool { !reader.isPlaying && scrubTick == nil }
 
-    var body: some View {
+    public var body: some View {
         GeometryReader { geo in
             let size = geo.size
             let mid = size.height / 2
@@ -117,7 +126,7 @@ struct PhoneReaderView: View {
         .onAppear {
             gesture.config.touch = preferences.touch
             #if DEBUG
-            switch Demo.readerState {
+            switch ReaderDebug.state {
             case "dial": dialShown = true
             case "strip": stripShown = true
             case "scrub":
@@ -199,7 +208,11 @@ struct PhoneReaderView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            IconButton(glyph: .sliders, label: "Settings", action: onSettings)
+            if let onSettings {
+                IconButton(glyph: .sliders, label: "Settings", action: onSettings)
+            } else {
+                Color.clear.frame(width: 44, height: 44)
+            }
         }
     }
 
@@ -363,11 +376,5 @@ struct TerrainMorph: View {
         let h: CGFloat = current || m.heading ? from.height : from.height * (0.3 + 0.45 * m.weight)
         let w: CGFloat = current ? 3 : (m.heading ? 2 : 1)
         return CGRect(x: from.minX + CGFloat(i) * pitch, y: from.maxY - h, width: w, height: h)
-    }
-}
-
-#Preview("Reader, paused") {
-    PreviewReader { reader in
-        PhoneReaderView(reader: reader, title: "Nature", showsIntro: false, onClose: {}, onSettings: {})
     }
 }

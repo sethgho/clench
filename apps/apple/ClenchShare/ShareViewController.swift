@@ -11,8 +11,10 @@ final class ShareViewController: UIViewController {
         super.viewDidLoad()
         ClenchFonts.register()
         view.backgroundColor = .clear
-        let model = ShareModel(context: extensionContext) { [weak self] url in
-            await self?.open(url) ?? false
+        let model = ShareModel(context: extensionContext)
+        model.onReading = { [weak self] in
+            // Drags in the reader set the speed; keep them from dismissing the sheet.
+            self?.isModalInPresentation = true
         }
         let host = UIHostingController(rootView: ShareView(model: model))
         host.view.backgroundColor = .clear
@@ -21,14 +23,6 @@ final class ShareViewController: UIViewController {
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(host.view)
         host.didMove(toParent: self)
-    }
-
-    /// iOS lets only some extension points open URLs, and the share
-    /// extension point is not documented as one of them, so this may report
-    /// failure; the item is queued either way.
-    private func open(_ url: URL) async -> Bool {
-        guard let context = extensionContext else { return false }
-        return await context.open(url)
     }
 }
 
@@ -39,13 +33,21 @@ import AppKit
 final class ShareViewController: NSViewController {
     override func loadView() {
         ClenchFonts.register()
-        let model = ShareModel(context: extensionContext) { url in
-            NSWorkspace.shared.open(url)
-        }
+        let model = ShareModel(context: extensionContext)
         let host = NSHostingView(rootView: ShareView(model: model))
         host.frame = NSRect(x: 0, y: 0, width: 540, height: 420)
         view = host
         preferredContentSize = host.fittingSize
+        model.onReading = { [weak self] in
+            self?.preferredContentSize = Self.readerSize
+        }
+    }
+
+    /// The sheet's size while reading: as large as the design's reader
+    /// window allows on the current screen.
+    private static var readerSize: NSSize {
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1280, height: 800)
+        return NSSize(width: min(1100, screen.width * 0.8), height: min(700, screen.height * 0.75))
     }
 }
 #endif

@@ -14,8 +14,13 @@ final class ShareModel {
         case ready(SharedPayload)
         case nothing
         case failed(String)
-        case queuedNotOpened
+        /// Read now: the item is queued and open in the reader here.
+        case reading(UUID)
     }
+
+    /// The largest page the extension's own reader downloads. Bigger ones
+    /// are left to the app.
+    static let readerLimit = 8 * 1024 * 1024
 
     /// The largest page the extension reads in for its preview. Bigger
     /// pages are saved as they are and read in by the app.
@@ -26,12 +31,13 @@ final class ShareModel {
     let preferences = PreferencesStore().load()
 
     @ObservationIgnored private weak var context: NSExtensionContext?
-    @ObservationIgnored private let openURL: @MainActor (URL) async -> Bool
     @ObservationIgnored private var fetched: (data: Data, contentType: String?)?
+    @ObservationIgnored private var store: QueueStore?
+    /// Told when the reader opens, so the host can make room for it.
+    @ObservationIgnored var onReading: (() -> Void)?
 
-    init(context: NSExtensionContext?, openURL: @escaping @MainActor (URL) async -> Bool) {
+    init(context: NSExtensionContext?) {
         self.context = context
-        self.openURL = openURL
     }
 
     var title: String {
@@ -87,13 +93,24 @@ final class ShareModel {
         if enqueue() != nil { finish() }
     }
 
-    func readNow() async {
+    /// Queues the item and opens it in the reader inside the extension.
+    /// Progress is saved to the shared queue, so the app resumes there.
+    func readNow() {
         guard let item = enqueue() else { return }
-        if await openURL(DeepLink.read(item.id).url) {
-            finish()
-        } else {
-            phase = .queuedNotOpened
-        }
+        phase = .reading(item.id)
+        onReading?()
+    }
+
+    /// The reader's view of the shared queue.
+    func readerSource() -> ReaderSource? {
+        guard let store else { return nil }
+        let wpm = preferences.defaultWpm
+        return ReaderSource(
+            store: store,
+            item: { try? store.item(id: $0) },
+            wpm: { $0.wpm(default: wpm) },
+            save: { id, reader in _ = try? store.recordProgress(id: id, reader: reader) },
+            loader: DocumentLoader(maxBytes: Self.readerLimit))
     }
 
     func cancel() {
@@ -119,7 +136,9 @@ final class ShareModel {
             entry.contentType = fetched.contentType
         }
         do {
-            return try QueueStore.shared().add(entry.item, content: entry.content, contentType: entry.contentType)
+            let store = try QueueStore.shared()
+            self.store = store
+            return try store.add(entry.item, content: entry.content, contentType: entry.contentType)
         } catch {
             phase = .failed(error.localizedDescription)
             return nil
@@ -135,9 +154,24 @@ struct ShareView: View {
     @Environment(\.colors) private var colors
 
     var body: some View {
-        content
-            .clenchTheme(model.preferences)
-            .task { await model.load() }
+        Group {
+            if case let .reading(id) = model.phase, let source = model.readerSource() {
+                reader(id, source)
+            } else {
+                content
+            }
+        }
+        .clenchTheme(model.preferences)
+        .task { await model.load() }
+    }
+
+    private func reader(_ id: UUID, _ source: ReaderSource) -> some View {
+        QueueReader(itemID: id, source: source, onClose: { model.finish() })
+            #if os(macOS)
+            .frame(minWidth: 820, minHeight: 540)
+            #else
+            .ignoresSafeArea()
+            #endif
     }
 
     @ViewBuilder
@@ -209,9 +243,8 @@ private struct SheetContent: View {
                 message("Nothing here clench can read.")
             case let .failed(text):
                 message(text)
-            case .queuedNotOpened:
-                message("Saved to Later. Open clench to read it.")
-                Button("Done") { model.finish() }.buttonStyle(SecondaryButtonStyle())
+            case .reading:
+                ProgressView().tint(colors.mute).frame(maxWidth: .infinity, minHeight: 120)
             }
             #if os(macOS)
             Button("Cancel") { model.cancel() }
@@ -251,7 +284,7 @@ private struct SheetContent: View {
         }
         buttons
         #if os(macOS)
-        Text("Read now takes over the whole screen. Esc brings you back here.")
+        Text("Read now opens the reader here. Esc stops and saves your place for the app.")
             .font(.plexSans(13, relativeTo: .footnote))
             .foregroundStyle(colors.mute)
         #endif
@@ -261,7 +294,7 @@ private struct SheetContent: View {
     private var buttons: some View {
         #if os(macOS)
         HStack(spacing: 12) {
-            Button { Task { await model.readNow() } } label: {
+            Button { model.readNow() } label: {
                 HStack(spacing: 10) { Text("Read now"); Text("Return").font(.plexMono(12, relativeTo: .caption)) }
             }
             .buttonStyle(PrimaryButtonStyle(height: 52))
@@ -277,7 +310,7 @@ private struct SheetContent: View {
         }
         #else
         VStack(spacing: 10) {
-            Button("Read now") { Task { await model.readNow() } }
+            Button("Read now") { model.readNow() }
                 .buttonStyle(PrimaryButtonStyle())
             Button("Save for later") { model.addToQueue() }
                 .buttonStyle(SecondaryButtonStyle())

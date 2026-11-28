@@ -1,5 +1,4 @@
 import ClenchKit
-import ClenchUI
 import SwiftUI
 
 /// The current word, split where the engine put its pivot: the halves get
@@ -174,11 +173,11 @@ struct ScrubBubble: View {
 }
 
 /// Small icon buttons from the design, drawn as strokes.
-enum Glyph {
+public enum Glyph: Sendable {
     case chevronDown, chevronLeft, chevronRight, sliders, search, close
 
     @ViewBuilder
-    func view(size: CGFloat = 20) -> some View {
+    public func view(size: CGFloat = 20) -> some View {
         GlyphShape(glyph: self)
             .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
             .frame(width: size, height: size)
@@ -218,13 +217,19 @@ struct GlyphShape: Shape {
 }
 
 /// A 44-point icon button.
-struct IconButton: View {
+public struct IconButton: View {
     let glyph: Glyph
     let label: String
     let action: () -> Void
     @Environment(\.colors) private var colors
 
-    var body: some View {
+    public init(glyph: Glyph, label: String, action: @escaping () -> Void) {
+        self.glyph = glyph
+        self.label = label
+        self.action = action
+    }
+
+    public var body: some View {
         Button(action: action) {
             glyph.view()
                 .foregroundStyle(colors.mute)

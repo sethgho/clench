@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 import ClenchKit
-import ClenchUI
 import SwiftUI
 
 /// The Mac reader (Mac full-screen reader, speed tape and map hover
@@ -275,15 +274,19 @@ struct MacReaderView: View {
 }
 
 /// Gives a SwiftUI view its window, for full screen.
-struct WindowReader: NSViewRepresentable {
+public struct WindowReader: NSViewRepresentable {
     let onWindow: (NSWindow) -> Void
 
-    func makeNSView(context: NSViewRepresentableContext<WindowReader>) -> NSView {
+    public init(onWindow: @escaping (NSWindow) -> Void) {
+        self.onWindow = onWindow
+    }
+
+    public func makeNSView(context: NSViewRepresentableContext<WindowReader>) -> NSView {
         let view = NSView()
         DispatchQueue.main.async { if let w = view.window { onWindow(w) } }
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: NSViewRepresentableContext<WindowReader>) {}
+    public func updateNSView(_ nsView: NSView, context: NSViewRepresentableContext<WindowReader>) {}
 }
 #endif

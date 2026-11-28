@@ -39,7 +39,9 @@ moves bytes, owns the clock and draws frames.
   share: theme colours, the bundled IBM Plex fonts (see
   `Sources/ClenchUI/Resources/Fonts/README.md` for versions and the OFL
   licence), the barcode and edge-map views of the engine's terrain, and
-  the design's controls.
+  the design's controls, and the reader itself (`QueueReader` and the
+  phone, page, stand and Mac reader views), so the share extension shows
+  the same reader as the app.
 
 The xcframework and `ClenchFFI.swift` are build outputs and gitignored.
 
@@ -168,8 +170,12 @@ normally needed).
 - **Share extension.** It reads Safari's preprocessing result (the page as
   rendered, or the selected text), else a URL, else text, and stores it in
   the queue without extracting, so large pages do not count against the
-  extension's memory. **Add to queue** finishes there. **Read now** queues
-  the item and opens `clench://read?id=<uuid>`.
+  extension's memory. **Save for later** finishes there. **Read now**
+  queues the item and opens the same reader the app uses (`QueueReader` in
+  ClenchUI) inside the extension: full height on iOS, a larger sheet on
+  macOS. Closing it, pausing or leaving saves the position, speed and
+  summary to the shared queue, so the app resumes where the extension
+  stopped. The extension reads pages up to 8 MB itself.
 - **The app** extracts stored content with the engine, or fetches the URL
   itself (the macOS app has the outgoing-network entitlement), and saves
   the reading position (token index, WPM, last read) back to the queue.
@@ -202,12 +208,15 @@ for screenshots and manual checks (`Clench/Demo.swift`).
 
 ## Known limitations
 
-- **Read now on iOS.** Apple documents `NSExtensionContext.open(_:)` for
-  the Today and iMessage extension points only ("In iOS, the Today and
-  iMessage app extension points support this method",
-  [NSExtensionContext.open](https://developer.apple.com/documentation/foundation/nsextensioncontext/open(_:completionhandler:))).
-  The share extension still tries; when it cannot open the app it says the
-  item was queued. On macOS it opens the app through `NSWorkspace`.
+- **Read now reads in the extension.** Apple documents
+  `NSExtensionContext.open(_:)` for the Today and iMessage extension points
+  only ("In iOS, the Today and iMessage app extension points support this
+  method",
+  [NSExtensionContext.open](https://developer.apple.com/documentation/foundation/nsextensioncontext/open(_:completionhandler:))),
+  so the share extension does not try to open the app; it reads in place.
+  While reading on iOS it sets `isModalInPresentation` so speed drags do not
+  dismiss the sheet; whether every host app honours that has not been
+  checked on a device.
 - **Safari page content on macOS.** Apple's archived guide says the
   preprocessing file works "In Share extensions (on both platforms)", but
   it predates current macOS Safari and has not been checked on a Mac
