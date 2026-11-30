@@ -13,4 +13,9 @@ these.
 | `icon-maskable.svg` | The icon inside the maskable safe zone, for the web manifest |
 | `mascot.svg` | The mascot head with effort lines, for the README and marketing |
 
+The landing page (`apps/web/landing/art`) uses the mascot cut into layers
+so its parts can move: `head.svg`, `eye.svg`, `effort.svg` (the effort
+lines) and `teeth.svg`, plus `icon.svg`, the icon on its dark ground.
+Redraw those when `mascot.svg` or `icon-dark.svg` changes.
+
 Colours: red `#D02519`, dark-ground red `#FF5442`, cream `#F8F0E0`, ink `#0B0B0C`.

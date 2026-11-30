@@ -18,6 +18,9 @@ function gitCommit(): string {
 
 const { version } = JSON.parse(readFileSync(join(here, "package.json"), "utf8")) as { version: string }
 
+/** The site's pages: the landing page at the root and the reader under read/. */
+const PAGES = ["index.html", "read/index.html"]
+
 function publicFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
@@ -47,12 +50,50 @@ function serviceWorker(): Plugin {
         files.push(name)
         hash.update(name).update(readFileSync(path))
       }
+      // The pages are not in the bundle yet at this point. They are cached under
+      // their directory address, which is how they are visited, and their
+      // source counts towards the cache name.
+      for (const page of PAGES) hash.update(page).update(readFileSync(join(here, page)))
+      const pages = PAGES.map((page) => `./${page.replace(/index\.html$/, "")}`)
       const template = readFileSync(join(here, "sw.template.js"), "utf8")
-      const list = ["./", ...files.filter((f) => f !== "index.html" && !f.endsWith(".map"))].map((f) => (f === "./" ? f : `./${f}`))
+      const list = [...pages, ...files.filter((f) => !f.endsWith(".html") && !f.endsWith(".map")).map((f) => `./${f}`)]
       const source = template
         .replace("__CACHE__", `clench-${hash.digest("hex").slice(0, 16)}`)
         .replace("__FILES__", JSON.stringify(list))
       this.emitFile({ type: "asset", fileName: "sw.js", source })
+    },
+  }
+}
+
+/**
+ * A row of the reader's map marks for the landing page: mostly short ticks
+ * of varying height, with a full-height one every `every` marks. The same
+ * seed always gives the same row.
+ */
+function tickStrip(count: number, seed: number, every: number, height: number): string {
+  let out = ""
+  for (let i = 0; i < count; i++) {
+    seed = (seed * 73 + 31) % 101
+    const tall = i % every === 0
+    const percent = tall ? 100 : 30 + (seed % 5) * 9
+    out += `<i${tall ? ' class="b"' : ""} style="height:${Math.round((percent / 100) * height)}px"></i>`
+  }
+  return out
+}
+
+const STRIPS: Record<string, string> = {
+  edge: tickStrip(120, 7, 8, 22),
+  map: tickStrip(64, 19, 9, 40),
+  speed: tickStrip(33, 5, 4, 30),
+}
+
+/** Fills the landing page's `<!--strip:name-->` marks and ships Anton's licence next to the font. */
+function landing(): Plugin {
+  return {
+    name: "clench-landing",
+    transformIndexHtml: (html) => html.replace(/<!--strip:(\w+)-->/g, (mark, name: string) => STRIPS[name] ?? mark),
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "fonts/Anton-OFL.txt", source: readFileSync(join(here, "landing/fonts/OFL.txt")) })
     },
   }
 }
@@ -64,11 +105,14 @@ export default defineConfig({
     __CLENCH_VERSION__: JSON.stringify(version),
     __CLENCH_COMMIT__: JSON.stringify(process.env.CLENCH_GIT_COMMIT ?? gitCommit()),
   },
-  plugins: [solid(), fontLicence(), serviceWorker()],
+  plugins: [solid(), fontLicence(), landing(), serviceWorker()],
   build: {
     outDir: "dist",
     emptyOutDir: true,
     target: "es2022",
     assetsInlineLimit: 0,
+    rollupOptions: {
+      input: PAGES.map((page) => join(here, page)),
+    },
   },
 })

@@ -357,7 +357,7 @@ function App() {
             rewritten.
           </p>
           <p class="mono">
-            <a href="https://github.com/sethgho/clench">Source on GitHub</a> · v{__CLENCH_VERSION__} · {__CLENCH_COMMIT__} · engine{" "}
+            <a href="../">About clench</a> · <a href="https://github.com/sethgho/clench">Source on GitHub</a> · v{__CLENCH_VERSION__} · {__CLENCH_COMMIT__} · engine{" "}
             {ready() ? engineVersion() : "…"}
           </p>
         </footer>
