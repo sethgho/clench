@@ -9,8 +9,6 @@ struct RootView: View {
     @Environment(\.colors) private var colors
     @State private var settings = false
     @State private var pasting = false
-    @Environment(\.colorScheme) private var colorScheme
-    private var systemDark: Bool { colorScheme == .dark }
 
     var body: some View {
         @Bindable var model = model
@@ -30,14 +28,12 @@ struct RootView: View {
                 .clenchTheme(model.preferences)
         }
         #endif
+        #if os(iOS)
         .sheet(isPresented: $settings) {
-            NavigationStack {
-                SettingsView(onClose: { settings = false })
-                    .hideNavigationBar()
-            }
-            .presentationBackground(Color(model.preferences.palette(systemDark: systemDark).bg))
-            .clenchTheme(model.preferences)
+            SettingsView(onClose: { settings = false })
+                .clenchTheme(model.preferences)
         }
+        #endif
         .sheet(item: $model.signingIn) { item in
             SignInSheet(item: item, onDone: { model.signingIn = nil })
                 .environment(model)

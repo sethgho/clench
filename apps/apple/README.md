@@ -7,6 +7,10 @@ pivots, timing, sections, the document map, time estimates, sentence
 steps) comes from the Rust engine through native bindings; the Swift code
 moves bytes, owns the clock and draws frames.
 
+On the Mac the app has no main window. It is a menu bar item, a reader
+that hangs under the menu bar over whatever is in front, and two shortcuts
+that work in every app (see [The Mac app](#the-mac-app)).
+
 ## Layout
 
 | Path | What it is |
@@ -14,7 +18,8 @@ moves bytes, owns the clock and draws frames.
 | `project.yml` | XcodeGen spec. `Clench.xcodeproj` is generated from it and gitignored |
 | `Config/Base.xcconfig` | Shared settings: bundle IDs, App Group, signing switch |
 | `Config/Local.xcconfig.example` | Template for your own signing settings |
-| `Clench/` | The app (one multiplatform target): library, reader, settings, Mac windows, `Assets.xcassets` (app icon) |
+| `Clench/` | The app (one multiplatform target): library, reader, settings, `Assets.xcassets` (app icon, mascot) |
+| `Clench/Mac/` | The Mac app's shell (AppKit): menu bar item, slit, shortcuts, catch notice, welcome |
 | `ClenchShare/` | Share extension (iOS and macOS), with `Preprocess.js` for Safari |
 | `ClenchWidget/` | The Continue widget (WidgetKit, iOS and macOS) |
 | `ClenchKit/` | Swift package: the engine bindings, the queue store and library models, and the shared SwiftUI theme |
@@ -191,6 +196,75 @@ normally needed).
 - **URL scheme.** `clench://read?id=<uuid>` opens an item and
   `clench://queue` the queue.
 
+## The Mac app
+
+`ClenchMain` starts a SwiftUI scene on iOS and `MacApp` on the Mac, an
+AppKit app delegate with no window scenes (`LSUIElement` keeps it out of
+the Dock until Settings says otherwise). `MacCoordinator` owns the pieces:
+
+- **The slit** (`SlitController`, `SlitView` and `SlitSession` in ClenchUI).
+  A borderless `NSPanel` under the middle of the menu bar, in the theme's
+  dark palette. Reading shows only the word; pausing opens it to the
+  sentence, the map, time left and the keys. It takes the keyboard without
+  activating the app, so the app in front stays in front; Esc or a click
+  anywhere else puts it away and saves the place. The grip at its bottom
+  edge drags it; left near its place, it goes back under the menu bar.
+  While it reads, the rest of the screen stays, dims or goes black
+  (Settings).
+- **Shortcuts in every app** (`HotKeys`). Read, ⌃⌥Space: hold to read, or
+  tap to keep reading, following the Reading control setting. Catch, ⌃⌥C:
+  save the link, text or file on the clipboard. Both can be changed in
+  Settings; a shortcut has to hold Control or Command.
+- **The catch notice** (`CatchController`). "Chewing" while the item is
+  read in, then "Caught" with its length and map. While that is up, the
+  read shortcut reads the caught item.
+- **The menu bar item** (`StatusItemController`, `PlateView`). The queue:
+  add field, time budget, Continue, the next few items, and the way to
+  the library and settings windows. The glyph's mouth opens while reading.
+- **The welcome** (`Welcome.swift`), on first launch: the pitch is read by
+  the engine while Space is held, then the mascot goes to the menu bar and
+  the two shortcuts are tried for real. It adds one item, "Read this
+  first", to the queue. Open at login is off unless ticked there or in
+  Settings.
+- **Settings** (`SettingsView`, `MacSettings.swift`). System controls in a
+  grouped form on both platforms. On the Mac the form is split over three
+  toolbar tabs (General, Reading, Shortcuts) in a fixed-width window that
+  takes each tab's height (`SettingsTabs`); on iOS it is one sheet with a
+  Done button. Only the theme swatches are drawn by the app.
+- **Widgets.** Small: the item in progress. Medium: that and the next
+  three. Both open the item in the slit.
+
+What this rests on, and how far each point has been checked:
+
+- A hot key reports its release as well as its press: `CarbonEvents.h` in
+  the macOS 27.0 SDK has `kEventHotKeyReleased`, "A registered hot key was
+  released." Apple does not document whether hot keys work in the App
+  Sandbox. In a sandboxed, signed debug build on macOS 26.6.2 (30 November
+  2026), `RegisterEventHotKey` returned no error for both shortcuts and a
+  held ⌃⌥Space delivered the press and then the release.
+- The slit does not take the app in front out of focus because of its
+  style: "The window is a panel or a subclass of NSPanel that does not
+  activate the owning app"
+  ([nonactivatingPanel](https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/nonactivatingpanel)).
+  Checked in the same run: the front app stayed frontmost while the slit
+  had the keyboard.
+- Reading the clipboard from a shortcut may be asked about by the system.
+  `NSPasteboard.h` (macOS 15.4+): "The default behavior for the General
+  pasteboard is to ask upon programmatic access", and under `ask`, "access
+  that is both user originated and paste related will always be allowed".
+  On the Mac above the app's `accessBehavior` was `alwaysAllow` and nothing
+  was asked. Whether a Mac that asks treats the catch shortcut as paste
+  related has not been checked.
+- A widget cannot be the reader: "For a widget the user frequently views,
+  a daily budget typically includes from 40 to 70 refreshes"
+  ([Keeping a widget up to date](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)).
+  The medium widget's rows are links because "If you want to offer an
+  interaction that opens the app, use Link and widgetURL(_:)"
+  ([Adding interactivity to widgets](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities)).
+- Open at login is a choice, never a default: apps "may not auto-launch or
+  have other code run automatically at startup or login without consent"
+  ([App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), 2.4.5(iii)).
+
 ## Signed-in sites
 
 For a page behind a sign-in wall, **Sign in** (library row, detail, or the
@@ -239,6 +313,21 @@ items), `-clench-screen reader|settings|peek|finished|search|end`,
 `-clench-paste add|read` (queue the clipboard as Paste or Read Clipboard would),
 for screenshots and manual checks (`Clench/Demo.swift`).
 
+On the Mac, `-clench-screen` takes `plate|library|settings|slit`, and:
+
+- `-clench-settings-tab <index>` picks the settings tab, with
+  `-clench-screen settings`;
+
+- `-clench-scratch` keeps the queue and settings in a throwaway place,
+  filled with the sample items, and leaves the real ones alone;
+- `-clench-welcome` and `-clench-no-welcome` force or skip the welcome;
+- `-clench-snapshot <directory>` draws every Mac surface into PNG files
+  there and quits. Use an unsandboxed build for it
+  (`xcodebuild ... CODE_SIGNING_ALLOWED=NO`), which can write anywhere.
+
+Run from a terminal, a debug build prints its shortcut and slit events to
+standard error.
+
 ## Known limitations
 
 - **Read now reads in the extension.** Apple documents
@@ -279,5 +368,9 @@ for screenshots and manual checks (`Clench/Demo.swift`).
   is expressly prohibited)". Whether rendering one page the user chose, in
   their own session, falls under that is a legal question this project has
   not answered.
-- **Mac global shortcut** ("Shortcut to read or save" in the Mac settings
-  design) is not implemented.
+- **The Mac shell has been checked in part.** In a sandboxed build the
+  slit and its keys were driven, and the welcome's first beat, its skip and
+  its handover to the queue. Every surface was checked as drawn
+  (`-clench-snapshot`). The catch shortcut, the welcome's two shortcut
+  beats and the queue's controls have not been run by hand, nor has any of
+  it on a notched display, several displays or a full-screen space.

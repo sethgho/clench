@@ -65,7 +65,7 @@ struct SplitLibraryView: View {
 
     private var hint: String? {
         #if os(macOS)
-        model.preferences.macReader == .fullScreen ? "Opens full screen" : "Opens in a window"
+        "Reads at the top of the screen"
         #else
         "Tap a section to start there"
         #endif

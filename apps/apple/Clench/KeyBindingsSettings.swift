@@ -7,29 +7,20 @@ import SwiftUI
 struct KeyBindingsSettings: View {
     @Binding var bindings: KeyBindings
 
-    @Environment(\.colors) private var colors
     @FocusState private var recording: ReaderAction?
     @State private var problem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Reader keys")
-                .font(.plexSans(14, .semibold, relativeTo: .subheadline))
-                .foregroundStyle(colors.ink)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) {
-                ForEach(ReaderAction.allCases, id: \.self) { action in
-                    row(action)
-                    if action != ReaderAction.allCases.last { Divider().overlay(colors.faint) }
-                }
-            }
-            .overlay(RoundedRectangle(cornerRadius: 11).stroke(colors.faint, lineWidth: 1))
+        Section {
+            ForEach(ReaderAction.allCases, id: \.self) { row($0) }
+        } header: {
+            Text("In the reader")
+        } footer: {
             HStack {
                 Text(problem ?? "Click a key, then press the new one.")
-                    .font(.plexSans(13, relativeTo: .footnote))
-                    .foregroundStyle(problem == nil ? colors.mute : colors.ink)
+                    .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
                 Spacer()
-                Button("Reset all") {
+                Button("Reset All") {
                     bindings.resetAll()
                     recording = nil
                     problem = nil
@@ -41,18 +32,8 @@ struct KeyBindingsSettings: View {
 
     private func row(_ action: ReaderAction) -> some View {
         let isRecording = recording == action
-        return HStack(spacing: 12) {
-            Text(action.title)
-                .font(.plexSans(14, relativeTo: .body))
-                .foregroundStyle(colors.ink)
-            Spacer()
-            Text(isRecording ? "Press a key" : bindings[action].label)
-                .font(.plexMono(12, relativeTo: .caption))
-                .foregroundStyle(isRecording ? colors.mute : colors.ink)
-                .padding(.horizontal, 9)
-                .frame(minWidth: 72, minHeight: 28)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(isRecording ? colors.ink : colors.mute, lineWidth: isRecording ? 1.5 : 1))
-                .contentShape(.rect)
+        return LabeledContent(action.title) {
+            ShortcutField(label: bindings[action].label, recording: isRecording, prompt: "Press a key")
                 .onTapGesture {
                     problem = nil
                     recording = action
@@ -74,8 +55,6 @@ struct KeyBindingsSettings: View {
                 .disabled(bindings.isDefault(action))
                 .accessibilityLabel("Reset \(action.title) key")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
 
     private func record(_ binding: KeyBinding, for action: ReaderAction) {

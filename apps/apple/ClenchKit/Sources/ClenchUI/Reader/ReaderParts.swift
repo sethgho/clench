@@ -4,12 +4,17 @@ import SwiftUI
 /// The current word, split where the engine put its pivot: the halves get
 /// equal room on either side, so the pivot letter sits on the centre line
 /// from word to word. Two faint ticks mark the fixation point.
-struct WordView: View {
+public struct WordView: View {
     let frame: Frame
     let size: CGFloat
     @Environment(\.colors) private var colors
 
-    var body: some View {
+    public init(frame: Frame, size: CGFloat) {
+        self.frame = frame
+        self.size = size
+    }
+
+    public var body: some View {
         let lineHeight = size * 1.5
         HStack(spacing: 0) {
             Text(frame.before)
