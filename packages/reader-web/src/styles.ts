@@ -135,6 +135,7 @@ export const READER_CSS = `
   text-align: center; pointer-events: none;
 }
 .clench-reader[data-layout="wide"] .cr-hints { bottom: 64px; gap: 12px; }
+.clench-reader[data-embedded] .cr-hints, .clench-reader[data-embedded][data-layout="wide"] .cr-hints { bottom: 28px; }
 .clench-reader .cr-hint-main { font-size: 16px; font-weight: 500; color: var(--cr-ink); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .clench-reader[data-layout="wide"] .cr-hint-main { font-size: 17px; }
 .clench-reader .cr-hint-sub { font-size: 13px; color: var(--cr-mute); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 18px; }

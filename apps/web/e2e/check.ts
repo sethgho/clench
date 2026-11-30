@@ -108,6 +108,48 @@ async function noHorizontalScroll(page: Page): Promise<string> {
   return `${scroll}px in ${client}px`
 }
 
+/** The sentence under the word must end above the hints, show whole lines, and keep the current word in view. */
+async function sentenceClearOfHints(page: Page): Promise<string> {
+  const m = await page.locator(".clench-reader").evaluate((reader) => {
+    const box = (sel: string) => reader.querySelector(sel)?.getBoundingClientRect()
+    const sentence = reader.querySelector<HTMLElement>(".cr-sentence")
+    return {
+      sentence: box(".cr-sentence"), hints: box(".cr-hints"), current: box(".cr-sentence .cr-current"),
+      lineHeight: sentence ? parseFloat(getComputedStyle(sentence).lineHeight) : 0,
+      full: sentence?.scrollHeight ?? 0,
+    }
+  })
+  assert(m.sentence && m.hints && m.current, "no sentence, hints or current word on screen")
+  assert(m.sentence.bottom <= m.hints.top, `the sentence ends at ${Math.round(m.sentence.bottom)} but the hints start at ${Math.round(m.hints.top)}`)
+  const lines = m.sentence.height / m.lineHeight
+  assert(Math.abs(lines - Math.round(lines)) < 0.02 && lines >= 1, `the sentence shows ${lines.toFixed(2)} lines`)
+  assert(m.current.top >= m.sentence.top - 1 && m.current.bottom <= m.sentence.bottom + 1, "the current word is scrolled out of the sentence")
+  return `${Math.round(lines)} of ${Math.round(m.full / m.lineHeight)} lines, ${Math.round(m.hints.top - m.sentence.bottom)}px clear`
+}
+
+/** Steps to the demo's longest sentence, which wraps to several lines. */
+async function toLongSentence(page: Page): Promise<void> {
+  await page.locator("#demo").scrollIntoViewIfNeeded()
+  const surface = page.locator("#demo .cr-surface")
+  await surface.waitFor({ timeout: 20_000 })
+  await surface.focus()
+  for (let i = 0; i < 24; i++) {
+    // textContent, because the sentence is hidden while the sentence strip shows.
+    const text = (await page.locator("#demo .cr-sentence").textContent().catch(() => "")) ?? ""
+    if (text.includes("There is no AI anywhere")) break
+    await page.keyboard.press("ArrowRight")
+    await page.waitForTimeout(60)
+  }
+  const reached = (await page.locator("#demo .cr-sentence").textContent().catch(() => "")) ?? ""
+  assert(reached.includes("There is no AI anywhere"), `did not reach the long sentence: "${reached.slice(0, 60)}"`)
+  // The sentence strip covers the hints for a moment after a step.
+  await page.waitForTimeout(1300)
+  await page.keyboard.press("Period")
+  await page.keyboard.press("Period")
+  await page.keyboard.press("Period")
+  await page.waitForTimeout(300)
+}
+
 async function closeReader(page: Page): Promise<void> {
   await page.keyboard.press("Escape")
   await page.locator(".clench-reader").waitFor({ state: "detached" })
@@ -239,6 +281,19 @@ async function landing(browser: Browser, site: string): Promise<void> {
     return `${index} words by mouse, ${wpm} wpm after the drag`
   })
 
+  await check("landing demo: a long sentence stays clear of the hints, at desktop width and in a narrow window", async () => {
+    await toLongSentence(page)
+    const wide = await sentenceClearOfHints(page)
+    await shot(page, "30-landing-demo-long-sentence")
+    await page.setViewportSize({ width: 565, height: 888 })
+    await page.waitForTimeout(400)
+    await page.locator("#demo").scrollIntoViewIfNeeded()
+    const narrow = await sentenceClearOfHints(page)
+    if (shots) await page.screenshot({ path: join(shots, "31-landing-demo-long-sentence-narrow.png") })
+    await page.setViewportSize({ width: 1280, height: 860 })
+    return `wide ${wide}; narrow ${narrow}`
+  })
+
   await check("landing: Anton's licence is served next to the font", async () => {
     const licence = await page.evaluate(async () => (await fetch("fonts/Anton-OFL.txt")).text())
     assert(licence.includes("The Anton Project Authors") && licence.includes("SIL OPEN FONT LICENSE"), licence.slice(0, 80))
@@ -276,6 +331,7 @@ async function landing(browser: Browser, site: string): Promise<void> {
       const hint = await m.locator("#demo .cr-hints").innerText()
       assert(/Hold to read/.test(hint) && !/up or down/.test(hint), hint.replace(/\s+/g, " "))
       const a = await noHorizontalScroll(m)
+      await sentenceClearOfHints(m)
       if (width === 375 && shots) await m.screenshot({ path: join(shots, "26-landing-demo-mobile.png") })
       const targets = await m.evaluate(() =>
         Array.from(document.querySelectorAll<HTMLElement>("a, button"))
@@ -365,7 +421,8 @@ async function run(browser: Browser, base: string): Promise<void> {
     assert(current === word, `sentence marks "${current}" but showing "${word}"`)
     const sentence = (await page.locator(".clench-reader .cr-sentence").textContent()) ?? ""
     assert(sentence.length > current.length, "no surrounding sentence")
-    return `"${current}" in a ${sentence.length}-character sentence`
+    await page.waitForTimeout(600)
+    return `"${current}" in a ${sentence.length}-character sentence, ${await sentenceClearOfHints(page)}`
   })
 
   await check("holding Space reads and letting go pauses", async () => {

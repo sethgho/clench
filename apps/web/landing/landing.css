@@ -81,7 +81,7 @@ h1.display .jitter { display: inline-block; color: var(--hot); animation: jitter
    loaded, a still word stands in its place. */
 .demo { padding-top: clamp(36px, 6vw, 80px); padding-bottom: clamp(24px, 4vw, 56px); display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .demo-label { color: var(--mute-on-cream); text-align: center; }
-.demo-reader { position: relative; width: 100%; height: clamp(600px, 76vh, 680px); }
+.demo-reader { position: relative; width: 100%; height: clamp(620px, 78vh, 740px); }
 .demo-reader .clench-reader { --cr-bg: var(--cream) !important; --cr-ink: var(--ink) !important; --cr-accent: var(--red) !important; }
 .demo-still { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
 .guide { width: 3px; height: 16px; background: currentColor; }
