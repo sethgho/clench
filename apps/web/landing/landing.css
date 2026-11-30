@@ -64,13 +64,9 @@ h1.display .jitter { display: inline-block; color: var(--hot); animation: jitter
 .lede { margin-top: 28px; max-width: 34rem; font-size: 20px; line-height: 1.45; color: var(--dim); }
 .actions { margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
-.mascot { position: relative; width: min(100%, 580px); aspect-ratio: 1364 / 1024; }
-.mascot img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.mascot .effort { animation: pulse 0.35s steps(2) infinite; }
-.mascot .head { position: absolute; left: 12.46%; top: 0; width: 75.07%; height: 100%; animation: shake 0.11s steps(2) infinite; }
-.mascot .eye { top: 44.92%; width: 19.53%; height: 19.53%; }
-.mascot .eye.left { left: 23.44%; animation: spin 0.7s linear infinite; }
-.mascot .eye.right { left: 57.03%; animation: spin-mirrored 0.7s linear infinite; }
+/* Room above the head for the steam it lets off. */
+.mascot { width: min(100%, 500px); margin-top: 7%; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mascot img { pointer-events: none; }
 
 /* Tick strips: the reader's map marks, used as torn edges and figures. */
 .strip { display: flex; align-items: flex-end; justify-content: space-between; overflow: hidden; }
@@ -144,11 +140,7 @@ ul.display { margin-top: 12px; font-size: clamp(48px, 8vw, 116px); line-height: 
 
 @keyframes shake { 0% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(-3px, 2px) rotate(-0.8deg); } 100% { transform: translate(3px, -2px) rotate(0.8deg); } }
 @keyframes jitter { 0% { transform: translate(0, 0) skewX(0deg); } 50% { transform: translate(2px, -1px) skewX(-2deg); } 100% { transform: translate(-2px, 1px) skewX(2deg); } }
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes spin-mirrored { from { transform: scaleX(-1) rotate(0deg); } to { transform: scaleX(-1) rotate(360deg); } }
 @keyframes marquee { to { transform: translateX(-50%); } }
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; }
-  .mascot .eye.right { transform: scaleX(-1); }
 }

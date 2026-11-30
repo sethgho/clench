@@ -33,6 +33,7 @@
       })()
     </script>
     <link rel="stylesheet" href="./landing/landing.css" />
+    <link rel="stylesheet" href="./landing/mascot.css" />
   </head>
   <body>
     <div class="wrap">
@@ -66,13 +67,76 @@
             </p>
           </div>
           <div class="hero-art">
-            <div class="mascot">
-              <img class="effort" src="./landing/art/effort.svg" alt="" />
-              <div class="head">
-                <img src="./landing/art/head.svg" alt="The clench mascot: a red brain gritting its teeth, eyes spinning" />
-                <img class="eye left" src="./landing/art/eye.svg" alt="" />
-                <img class="eye right" src="./landing/art/eye.svg" alt="" />
-              </div>
+            <div class="mascot" id="mascot">
+              <div class="rig lvl-2" role="img" aria-label="The clench mascot: a red brain gritting its teeth, eyes locked on one point">
+                <div class="rig-pose">
+                  <div class="rig-pop">
+                    <div class="rig-sway">
+                      <div class="rig-jx">
+                        <div class="rig-jy">
+                          <div class="rig-breath">
+                            <div class="rig-turn" style="transform: rotate(-4deg); transform-origin: 50% 62.5%">
+                              <img class="l rim" src="./landing/art/mascot/outline.svg" alt="" />
+                              <img class="l brain throb" src="./landing/art/mascot/brain.svg" alt="" />
+                              <img class="l face" src="./landing/art/mascot/face.svg" alt="" />
+                              <img class="l folds throb" src="./landing/art/mascot/folds.svg" alt="" />
+                              <div class="eye el" style="left: 22.637%; top: 41.973%; width: 25.430%">
+                                <div class="eye-pose">
+                                  <div class="eye-in">
+                                    <img class="white" src="./landing/art/mascot/eye.svg" alt="" />
+                                    <div class="spiral-flip">
+                                      <img class="spiral" src="./landing/art/mascot/spiral.svg" alt="" />
+                                    </div>
+                                    <div class="pupil-move">
+                                      <img class="pupil" src="./landing/art/mascot/pupil-l.svg" alt="" />
+                                    </div>
+                                    <img class="lid" src="./landing/art/mascot/lid-l.svg" alt="" />
+                                  </div>
+                                </div>
+                              </div>
+                              <div class="eye er" style="left: 57.070%; top: 43.398%; width: 21.797%">
+                                <div class="eye-pose">
+                                  <div class="eye-in">
+                                    <img class="white" src="./landing/art/mascot/eye.svg" alt="" />
+                                    <div class="spiral-flip">
+                                      <img class="spiral" src="./landing/art/mascot/spiral.svg" alt="" />
+                                    </div>
+                                    <div class="pupil-move">
+                                      <img class="pupil" src="./landing/art/mascot/pupil-r.svg" alt="" />
+                                    </div>
+                                    <img class="lid" src="./landing/art/mascot/lid-r.svg" alt="" />
+                                  </div>
+                                </div>
+                              </div>
+                              <div class="l brow bl" style="transform-origin: 34.38% 42.97%">
+                                <img src="./landing/art/mascot/brow-l.svg" alt="" style="transform-origin: 34.38% 42.97%">
+                                </div>
+                                <div class="l brow br" style="transform-origin: 68.95% 42.19%">
+                                  <img src="./landing/art/mascot/brow-r.svg" alt="" style="transform-origin: 68.95% 42.19%">
+                                  </div>
+                                  <div class="l mouth">
+                                    <img class="l back" src="./landing/art/mascot/mouth.svg" alt="" />
+                                    <img class="l tt" src="./landing/art/mascot/teeth-top.svg" alt="" />
+                                    <div class="l tb-pose">
+                                      <div class="l tb-chat">
+                                        <img class="l tb" src="./landing/art/mascot/teeth-bottom.svg" alt="" />
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <img class="drop d1" src="./landing/art/mascot/drop.svg" alt="" />
+                                  <img class="drop d2" src="./landing/art/mascot/drop.svg" alt="" />
+                                  <img class="drop d3" src="./landing/art/mascot/drop.svg" alt="" />
+                                  <img class="puff p1" src="./landing/art/mascot/puff.svg" alt="" />
+                                  <img class="puff p2" src="./landing/art/mascot/puff.svg" alt="" />
+                                  <img class="puff p3" src="./landing/art/mascot/puff.svg" alt="" />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
             </div>
           </div>
         </section>
@@ -201,6 +265,7 @@
       </div>
     </footer>
 
+    <script type="module" src="./landing/mascot.ts"></script>
     <script type="module" src="./landing/demo.ts"></script>
   </body>
 </html>
