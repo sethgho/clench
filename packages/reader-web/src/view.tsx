@@ -18,6 +18,8 @@ export interface ViewProps {
   root: HTMLElement
   prefs: Accessor<Preferences>
   onPrefsChange: (next: Preferences) => void
+  /** The reader sits inside a page that scrolls; see `MountOptions.embedded`. */
+  embedded?: boolean
 }
 
 /** Below this width the reader uses the phone layout. */
@@ -302,6 +304,8 @@ export function ReaderView(props: ViewProps) {
   const onWheel = (event: WheelEvent) => {
     const s = state()
     if (s.view !== "reading" || s.overlay || Math.abs(event.deltaY) < 0.5) return
+    // Embedded, the wheel belongs to the page unless a word is on its way.
+    if (props.embedded && !playing()) return
     event.preventDefault()
     controller.nudgeWpm(event.deltaY < 0 ? 5 : -5)
     showDial(SHOW_MS)
@@ -309,6 +313,18 @@ export function ReaderView(props: ViewProps) {
   const onBlur = () => {
     if (spaceGesture.pressed) apply(spaceGesture.cancel())
   }
+
+  // Embedded, keys reach the reader only once it has been clicked or tabbed
+  // into, so the hint names the key only then.
+  const [focused, setFocused] = createSignal(root.contains(root.ownerDocument.activeElement))
+  const onFocusIn = () => setFocused(true)
+  const onFocusOut = (event: FocusEvent) => setFocused(event.relatedTarget instanceof Node && root.contains(event.relatedTarget))
+  root.addEventListener("focusin", onFocusIn)
+  root.addEventListener("focusout", onFocusOut)
+  onCleanup(() => {
+    root.removeEventListener("focusin", onFocusIn)
+    root.removeEventListener("focusout", onFocusOut)
+  })
   root.addEventListener("keydown", onKeyDown)
   root.addEventListener("keyup", onKeyUp)
   root.addEventListener("wheel", onWheel, { passive: false })
@@ -324,6 +340,8 @@ export function ReaderView(props: ViewProps) {
   const onSurfaceDown = (e: PointerEvent) => {
     if (e.button !== 0 || !e.isPrimary) return
     setTouch(e.pointerType !== "mouse")
+    // Not every browser focuses a button on a press; embedded, nothing else has put focus here.
+    if (props.embedded) surface?.focus({ preventScroll: true })
     try {
       surface?.setPointerCapture(e.pointerId)
     } catch {}
@@ -349,7 +367,7 @@ export function ReaderView(props: ViewProps) {
 
   const surfaceLabel = () =>
     touch()
-      ? `Hold to read${props.prefs().readingControl === "holdOrTap" ? ", or tap to keep reading" : ""}. Drag up or down to change speed, sideways to move by sentence.`
+      ? `Hold to read${props.prefs().readingControl === "holdOrTap" ? ", or tap to keep reading" : ""}. ${props.embedded ? "Drag sideways" : "Drag up or down to change speed, sideways"} to move by sentence.`
       : `Hold ${bindingLabel(keys().read)} or the mouse button to read. Scroll or use ${bindingLabel(keys().faster)} and ${bindingLabel(keys().slower)} to change speed.`
 
   return (
@@ -380,7 +398,7 @@ export function ReaderView(props: ViewProps) {
             >
               <Word frame={frame()} width={width()} height={height()} wide={wide()} base={WORD_SIZE_PX[props.prefs().wordSize]} />
               <SentenceText state={state()} wide={wide()} height={height()} />
-              <Hints state={state()} touch={touch()} prefs={props.prefs()} closable={controller.closable} />
+              <Hints state={state()} touch={touch()} prefs={props.prefs()} closable={controller.closable} needsPress={Boolean(props.embedded) && !focused()} embedded={props.embedded ?? false} />
             </button>
             <div class="cr-top cr-chrome" aria-hidden={playing() ? "true" : undefined}>
               <Show when={controller.closable}>
@@ -394,9 +412,11 @@ export function ReaderView(props: ViewProps) {
                   <div class="cr-top-section">{controller.outline.sections[state().position.section!]?.title}</div>
                 </Show>
               </div>
-              <button type="button" class="cr-icon" aria-label="Settings" ref={settingsButton} onClick={openSettings}>
-                <Icon name="sliders" />
-              </button>
+              <Show when={!props.embedded}>
+                <button type="button" class="cr-icon" aria-label="Settings" ref={settingsButton} onClick={openSettings}>
+                  <Icon name="sliders" />
+                </button>
+              </Show>
             </div>
             <SpeedDial wpm={frame().wpm} shown={dialShown()} wide={wide()} height={height()} side={props.prefs().tapeSide} />
             <SentenceStrip state={state()} shown={stripShown()} wide={wide()} />
@@ -476,7 +496,15 @@ function Keycap(props: { binding: KeyBinding }) {
   return <span class="cr-keycap">{bindingLabel(props.binding)}</span>
 }
 
-function Hints(props: { state: ReaderState; touch: boolean; prefs: Preferences; closable: boolean }) {
+function Hints(props: {
+  state: ReaderState
+  touch: boolean
+  prefs: Preferences
+  closable: boolean
+  embedded: boolean
+  /** Keys do not reach the reader yet, so the hint points at the mouse. */
+  needsPress: boolean
+}) {
   const line = () => speedLine(props.state.frame.wpm, props.state.remainingMs)
   const touchHint = () => {
     switch (props.prefs.readingControl) {
@@ -494,18 +522,20 @@ function Hints(props: { state: ReaderState; touch: boolean; prefs: Preferences; 
         fallback={
           <>
             <div class="cr-hint-main">{touchHint()}</div>
-            <div class="cr-hint-sub">Drag up or down for speed, sideways by sentence</div>
+            <div class="cr-hint-sub">{props.embedded ? "Drag sideways by sentence" : "Drag up or down for speed, sideways by sentence"}</div>
           </>
         }
       >
         <div class="cr-hint-main">
-          Hold <Keycap binding={keys().read} /> to read
+          <Show when={!props.needsPress} fallback="Hold the mouse button here to read">
+            Hold <Keycap binding={keys().read} /> to read
+          </Show>
           <Show when={props.prefs.readingControl === "holdOrTap"}>
             <span>or tap to keep going</span>
           </Show>
         </div>
         <div class="cr-hint-sub">
-          <span>Scroll up for faster, down for slower</span>
+          <span>{props.embedded ? "While reading, scroll up for faster, down for slower" : "Scroll up for faster, down for slower"}</span>
           <span>
             <Keycap binding={keys().prevSentence} />
             <Keycap binding={keys().nextSentence} /> sentence

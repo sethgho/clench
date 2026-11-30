@@ -108,6 +108,7 @@ export const READER_CSS = `
   position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; margin: 0; background: transparent;
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; text-align: left; outline: none; color: inherit;
 }
+.clench-reader[data-embedded] .cr-surface { touch-action: pan-y; }
 .clench-reader[data-input="pointer"] .cr-surface { cursor: default; }
 .clench-reader[data-playing] .cr-surface { cursor: none; }
 .clench-reader .cr-surface:focus-visible { outline: none; }

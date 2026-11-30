@@ -81,20 +81,22 @@ h1.display .jitter { display: inline-block; color: var(--hot); animation: jitter
 .strip.speed { height: 30px; color: var(--dim); }
 .strip.map i.b, .strip.speed i.b { background: var(--cream); }
 
-/* The demo */
-.demo { padding-top: clamp(36px, 6vw, 80px); padding-bottom: clamp(36px, 6vw, 80px); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+/* The demo: the real reader, in the cream band's colours. Until it has
+   loaded, a still word stands in its place. */
+.demo { padding-top: clamp(36px, 6vw, 80px); padding-bottom: clamp(24px, 4vw, 56px); display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .demo-label { color: var(--mute-on-cream); text-align: center; }
+.demo-reader { position: relative; width: 100%; height: clamp(600px, 76vh, 680px); }
+.demo-reader .clench-reader { --cr-bg: var(--cream) !important; --cr-ink: var(--ink) !important; --cr-accent: var(--red) !important; }
+.demo-still { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
 .guide { width: 3px; height: 16px; background: currentColor; }
 .guide.small { width: 2px; height: 10px; background: var(--dim); }
 .word { width: 100%; display: flex; align-items: center; font-family: var(--mono); font-size: clamp(40px, 9vw, 128px); line-height: 1.15; white-space: pre; overflow: hidden; }
 .word .before { flex: 1 1 0; text-align: right; }
 .word .after { flex: 1 1 0; text-align: left; }
 .word .pivot { color: var(--red); font-weight: 500; }
+.demo-still .word { font-size: 40px; }
 .word.small { font-size: 44px; line-height: 1.2; }
 .word.small .pivot { color: var(--hot); }
-.demo-controls { margin-top: 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.demo-controls button { min-height: 44px; min-width: 96px; padding: 0 18px; margin: 0; border-radius: 11px; cursor: pointer; font: 600 15px var(--sans); background: transparent; color: var(--ink); border: 2px solid var(--ink); touch-action: manipulation; }
-.demo-controls button.solid { background: var(--ink); color: var(--cream); }
 
 /* Marquee */
 .marquee { background: var(--red); color: var(--ink); overflow: hidden; padding: 14px 0; }
