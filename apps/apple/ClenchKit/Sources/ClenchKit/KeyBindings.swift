@@ -77,12 +77,7 @@ public struct KeyBinding: Codable, Hashable, Sendable {
 
     /// How the binding reads on a keycap, such as "⇧Space" or "←".
     public var label: String {
-        var text = ""
-        if modifiers.contains(.control) { text += "⌃" }
-        if modifiers.contains(.option) { text += "⌥" }
-        if modifiers.contains(.shift) { text += "⇧" }
-        if modifiers.contains(.command) { text += "⌘" }
-        return text + (Self.keyLabels[key] ?? key.uppercased())
+        modifiers.symbols + (Self.keyLabels[key] ?? key.uppercased())
     }
 }
 

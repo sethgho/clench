@@ -44,7 +44,8 @@ public struct Preferences: Codable, Hashable, Sendable {
             }
         }
 
-        /// Point size of the reader's word on a phone; the Mac doubles it.
+        /// Point size of the reader's word on a phone and in the Mac's
+        /// slit; the Mac's windowed reader doubles it.
         public var points: Double {
             switch self {
             case .small: 32
@@ -65,14 +66,24 @@ public struct Preferences: Codable, Hashable, Sendable {
         }
     }
 
-    /// Where Read now opens on a Mac.
-    public enum MacReader: String, Codable, CaseIterable, Sendable {
-        case fullScreen, window
+    /// What the rest of the screen does while the Mac reader plays.
+    public enum Blinders: String, Codable, CaseIterable, Sendable {
+        case off, dim, black
 
         public var label: String {
             switch self {
-            case .fullScreen: "Full screen"
-            case .window: "A window"
+            case .off: "Stays as it is"
+            case .dim: "Dims"
+            case .black: "Goes black"
+            }
+        }
+
+        /// How opaque the black over the screen is.
+        public var opacity: Double {
+            switch self {
+            case .off: 0
+            case .dim: 0.62
+            case .black: 0.96
             }
         }
     }
@@ -115,9 +126,15 @@ public struct Preferences: Codable, Hashable, Sendable {
     public var readingControl: ReadingControl = .platformDefault
     public var wordSize: WordSize = .medium
     public var tapeSide: Edge = .left
-    public var macReader: MacReader = .fullScreen
+    public var blinders: Blinders = .dim
     /// Keys for the Mac reader.
     public var keyBindings = KeyBindings()
+    /// The Mac shortcut that reads from any app.
+    public var globalRead: GlobalHotKey = .read
+    /// The Mac shortcut that saves the clipboard from any app.
+    public var globalCatch: GlobalHotKey = .catchClipboard
+    /// Whether the Mac app has a Dock icon as well as its menu bar item.
+    public var showInDock = false
 
     public init() {}
 
@@ -143,8 +160,11 @@ public struct Preferences: Codable, Hashable, Sendable {
         readingControl = (try? c.decodeIfPresent(ReadingControl.self, forKey: .readingControl)) ?? d.readingControl
         wordSize = (try? c.decodeIfPresent(WordSize.self, forKey: .wordSize)) ?? d.wordSize
         tapeSide = (try? c.decodeIfPresent(Edge.self, forKey: .tapeSide)) ?? d.tapeSide
-        macReader = (try? c.decodeIfPresent(MacReader.self, forKey: .macReader)) ?? d.macReader
+        blinders = (try? c.decodeIfPresent(Blinders.self, forKey: .blinders)) ?? d.blinders
         keyBindings = (try? c.decodeIfPresent(KeyBindings.self, forKey: .keyBindings)) ?? d.keyBindings
+        globalRead = (try? c.decodeIfPresent(GlobalHotKey.self, forKey: .globalRead)) ?? d.globalRead
+        globalCatch = (try? c.decodeIfPresent(GlobalHotKey.self, forKey: .globalCatch)) ?? d.globalCatch
+        showInDock = (try? c.decodeIfPresent(Bool.self, forKey: .showInDock)) ?? d.showInDock
     }
 }
 

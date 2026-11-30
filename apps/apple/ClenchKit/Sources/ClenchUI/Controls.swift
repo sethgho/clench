@@ -1,55 +1,6 @@
 import ClenchKit
 import SwiftUI
 
-/// A row of mutually exclusive options in a hairline frame; the chosen one
-/// is filled with ink.
-public struct SegmentedChoice<Value: Hashable>: View {
-    let title: String
-    let options: [(value: Value, label: String)]
-    @Binding var selection: Value
-    let height: CGFloat
-    @Environment(\.colors) private var colors
-
-    public init(_ title: String, options: [(value: Value, label: String)], selection: Binding<Value>, height: CGFloat = 44) {
-        self.title = title
-        self.options = options
-        _selection = selection
-        self.height = height
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.plexSans(14, .semibold, relativeTo: .subheadline))
-                .foregroundStyle(colors.ink)
-                .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 4) {
-                ForEach(options, id: \.value) { option in
-                    let on = option.value == selection
-                    Button {
-                        selection = option.value
-                    } label: {
-                        Text(option.label)
-                            .font(.plexSans(height >= 44 ? 15 : 14, .medium, relativeTo: .body))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, minHeight: height)
-                            .foregroundStyle(on ? colors.bg : colors.ink)
-                            .background(on ? colors.ink : .clear, in: .rect(cornerRadius: height >= 44 ? 11 : 8))
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            .padding(3)
-            .overlay(RoundedRectangle(cornerRadius: height >= 44 ? 14 : 11).stroke(colors.faint, lineWidth: 1))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(title)
-        }
-    }
-}
-
 /// The filled accent button ("Read now").
 public struct PrimaryButtonStyle: ButtonStyle {
     var height: CGFloat

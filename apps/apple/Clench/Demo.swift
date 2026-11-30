@@ -7,11 +7,19 @@ import SwiftUI
 ///
 /// * `-clench-demo` fills an empty queue with sample items.
 /// * `-clench-screen reader|settings|peek|finished|end` opens that screen.
+/// * `-clench-settings-tab <index>` (macOS) picks the settings tab, with
+///   `-clench-screen settings`.
 /// * `-clench-reader dial|scrub|strip|playing` shows the reader in that state.
 /// * `-clench-render <url>` (iOS) renders the URL with the signed-in web
 ///   session and prints how it settled and what the engine extracted.
 /// * `-clench-paste add|read` (macOS) queues the clipboard at launch, as
 ///   Edit > Paste or Read Clipboard would.
+/// * `-clench-scratch` uses a throwaway queue and settings with the sample
+///   items, leaving the real ones alone.
+/// * `-clench-snapshot <directory>` (macOS) draws the Mac surfaces into PNG
+///   files there and quits (`Mac/Snapshots.swift`).
+/// * `-clench-welcome` and `-clench-no-welcome` (macOS) force or skip the
+///   first-launch welcome.
 enum Demo {
     @MainActor
     static func render(_ url: URL) async {
@@ -27,12 +35,34 @@ enum Demo {
 
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
+    /// A line on standard error, for runs from a terminal.
+    static func log(_ line: String) {
+        FileHandle.standardError.write(Data(("clench: " + line + "\n").utf8))
+    }
+
     static func value(_ name: String) -> String? {
         guard let i = arguments.firstIndex(of: name), arguments.indices.contains(i + 1) else { return nil }
         return arguments[i + 1]
     }
 
-    static var enabled: Bool { arguments.contains("-clench-demo") }
+    static var enabled: Bool { arguments.contains("-clench-demo") || scratch }
+
+    /// `-clench-scratch`: keep the queue and the settings in a throwaway
+    /// place for this run, filled with the sample items.
+    static var scratch: Bool { arguments.contains("-clench-scratch") || arguments.contains("-clench-snapshot") }
+
+    static let scratchSuite = "clench.scratch"
+
+    /// The model for a scratch run; nil for a normal one.
+    @MainActor
+    static func scratchModel() -> AppModel? {
+        guard scratch else { return nil }
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "clench-scratch-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        UserDefaults.standard.removePersistentDomain(forName: scratchSuite)
+        return AppModel(store: QueueStore(directory: directory), preferencesStore: PreferencesStore(suiteName: scratchSuite))
+    }
     static var screen: String? { value("-clench-screen") }
     static var readerState: String? { value("-clench-reader") }
 

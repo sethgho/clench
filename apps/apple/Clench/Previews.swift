@@ -107,7 +107,12 @@ struct PreviewReader<Content: View>: View {
 
 #Preview("Settings") {
     let model = Sample.model()
-    return SettingsView(onClose: {})
+    #if os(iOS)
+    let settings = SettingsView(onClose: {})
+    #else
+    let settings = SettingsView(pane: .general).environment(MacCoordinator(model: model))
+    #endif
+    return settings
         .environment(model)
         .clenchTheme(model.preferences)
         .onAppear { ClenchFonts.register() }

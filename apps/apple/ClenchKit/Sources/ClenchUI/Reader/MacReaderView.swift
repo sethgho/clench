@@ -3,8 +3,8 @@ import AppKit
 import ClenchKit
 import SwiftUI
 
-/// The Mac reader (Mac full-screen reader, speed tape and map hover
-/// boards): hold the read key (Space) or the mouse button to read, scroll or
+/// The Mac reader in a window, which the share extension reads in (the app
+/// itself reads in ``SlitView``): hold the read key (Space) or the mouse button to read, scroll or
 /// the speed keys (up and down) for speed, the sentence keys (left and right)
 /// by sentence, point at the map to see a section and click to go there, the
 /// leave key (Esc) to leave. The keys are set in Settings.

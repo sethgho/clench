@@ -1,11 +1,11 @@
 #if os(macOS)
 import AppKit
 import ClenchKit
-import SwiftUI
 import UniformTypeIdentifiers
 
 /// Getting links, text and files into the library on the Mac: the
-/// pasteboard, File > Open and the Edit menu.
+/// pasteboard and File > Open. The menu items that call these are in
+/// `Mac/MacApp.swift`.
 @MainActor
 enum MacInput {
     /// The library window, so Paste knows where it was sent.
@@ -54,45 +54,5 @@ enum MacInput {
         if panel.urls.count == 1, let last { model.open(last.id) }
     }
 
-    /// Whether the key window is editing text, so Edit menu commands belong
-    /// to the text view.
-    static var isEditingText: Bool {
-        NSApp.keyWindow?.firstResponder is NSText
-    }
-
-    static func send(_ action: Selector) {
-        NSApp.sendAction(action, to: nil, from: nil)
-    }
-}
-
-/// Edit menu items that keep text editing working and make Paste in the
-/// library window (outside a text field) add the clipboard.
-struct MacEditCommands: Commands {
-    let model: AppModel
-
-    var body: some Commands {
-        CommandGroup(replacing: .pasteboard) {
-            Button("Cut") { MacInput.send(#selector(NSText.cut(_:))) }
-                .keyboardShortcut("x")
-            Button("Copy") { MacInput.send(#selector(NSText.copy(_:))) }
-                .keyboardShortcut("c")
-            Button("Paste") {
-                if !MacInput.isEditingText, let library = MacInput.libraryWindow, NSApp.keyWindow === library {
-                    MacInput.addClipboard(to: model, read: false)
-                } else {
-                    MacInput.send(#selector(NSText.paste(_:)))
-                }
-            }
-            .keyboardShortcut("v")
-            Button("Read Clipboard") { MacInput.addClipboard(to: model, read: true) }
-                .keyboardShortcut("v", modifiers: [.command, .shift])
-            Button("Select All") { MacInput.send(#selector(NSResponder.selectAll(_:))) }
-                .keyboardShortcut("a")
-        }
-        CommandGroup(after: .newItem) {
-            Button("Open…") { MacInput.open(into: model) }
-                .keyboardShortcut("o")
-        }
-    }
 }
 #endif

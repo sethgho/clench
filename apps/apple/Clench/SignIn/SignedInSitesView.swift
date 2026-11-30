@@ -7,38 +7,33 @@ import UniformTypeIdentifiers
 /// whether a session is still stored for it, and Sign out, which clears
 /// that site's cookies and website data.
 struct SignedInSitesView: View {
-    @Environment(\.colors) private var colors
     @State private var hosts: [String] = []
     @State private var signedIn: [String: Bool] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Signed-in sites")
-                .font(.plexSans(15, .semibold, relativeTo: .headline))
-                .foregroundStyle(colors.ink)
+        Section {
             if hosts.isEmpty {
-                Text("None yet. When a saved page needs sign-in, Sign in on it to add the site here.")
-                    .font(.plexSans(13, relativeTo: .footnote))
-                    .foregroundStyle(colors.mute)
+                Text("None yet").foregroundStyle(.secondary)
             }
             ForEach(hosts, id: \.self) { host in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(host).font(.plexSans(15, relativeTo: .body)).foregroundStyle(colors.ink)
-                        Text(status(host)).font(.plexSans(12, relativeTo: .caption)).foregroundStyle(colors.mute)
-                    }
-                    Spacer()
-                    Button("Sign out") { Task { await signOut(host) } }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(colors.ink)
-                        .frame(minHeight: 44)
+                LabeledContent {
+                    Button("Sign Out") { Task { await signOut(host) } }
+                        .buttonStyle(.borderless)
+                } label: {
+                    Text(host)
+                    Text(status(host))
                 }
             }
-            #if DEBUG
-            RenderedPageExport()
-            #endif
+        } header: {
+            Text("Signed-in sites").task { await refresh() }
+        } footer: {
+            Text("When a saved page needs sign-in, Sign in on it to add the site here.")
         }
-        .task { await refresh() }
+        #if DEBUG
+        Section("Debug") {
+            RenderedPageExport()
+        }
+        #endif
     }
 
     private func status(_ host: String) -> String {
@@ -65,7 +60,6 @@ struct SignedInSitesView: View {
 /// Debug builds: render a URL with the signed-in session and save the DOM,
 /// to add it under fixtures/ for tuning the extractor.
 private struct RenderedPageExport: View {
-    @Environment(\.colors) private var colors
     @State private var address = ""
     @State private var document: HTMLFile?
     @State private var exporting = false
@@ -73,22 +67,20 @@ private struct RenderedPageExport: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Debug: export a rendered page").font(.plexMono(12, relativeTo: .caption)).foregroundStyle(colors.mute)
             HStack {
-                TextField("https://…", text: $address)
-                    .textFieldStyle(.roundedBorder)
+                TextField("Export a rendered page", text: $address, prompt: Text(verbatim: "https://…"))
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                     #endif
                 Button("Render") { Task { await render() } }
+                    .buttonStyle(.borderless)
                     .disabled(URL(string: address)?.host() == nil)
             }
             if !status.isEmpty {
-                Text(status).font(.plexSans(12, relativeTo: .caption)).foregroundStyle(colors.mute)
+                Text(status).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.top, 12)
         .fileExporter(isPresented: $exporting, document: document, contentType: .html,
                       defaultFilename: document?.name ?? "rendered.html") { result in
             if case let .failure(error) = result { status = error.localizedDescription }

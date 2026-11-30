@@ -1,9 +1,10 @@
+#if os(iOS)
 import ClenchKit
 import ClenchUI
 import SwiftUI
 
-/// The app's reader: ``QueueReader`` backed by the app model, with the
-/// settings sheet.
+/// The app's reader on iPhone and iPad: ``QueueReader`` backed by the app
+/// model, with the settings sheet. The Mac reads in the slit.
 struct ReaderScreen: View {
     let itemID: UUID
     let onClose: () -> Void
@@ -30,7 +31,6 @@ struct ReaderScreen: View {
         }
         .sheet(isPresented: $settings) {
             SettingsView(onClose: { settings = false })
-                .presentationBackground(colors.bg)
                 .clenchTheme(model.preferences)
         }
     }
@@ -47,3 +47,4 @@ struct ReaderScreen: View {
             signIn: { signingIn = $0 })
     }
 }
+#endif
