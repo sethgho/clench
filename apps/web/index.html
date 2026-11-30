@@ -79,20 +79,17 @@
       </main>
     </div>
 
-    <section class="band cream" aria-label="The reader, running">
+    <section class="band cream" aria-label="The reader">
       <div class="strip edge" aria-hidden="true"><!--strip:edge--></div>
-      <div class="wrap demo" id="demo">
-        <p class="mono demo-label" id="demo-label">this is the whole product</p>
-        <div class="guide" aria-hidden="true"></div>
-        <p class="word" aria-live="off">
-          <span class="before" id="demo-before">cl</span><span class="pivot" id="demo-pivot">e</span
-          ><span class="after" id="demo-after">nch</span>
-        </p>
-        <div class="guide" aria-hidden="true"></div>
-        <p class="demo-controls" id="demo-controls" hidden>
-          <button type="button" class="solid" id="demo-toggle">Go</button>
-          <button type="button" id="demo-faster">Faster</button>
-        </p>
+      <div class="wrap demo">
+        <p class="mono demo-label">this is the whole product</p>
+        <div class="demo-reader" id="demo">
+          <div class="demo-still" id="demo-still" aria-hidden="true">
+            <div class="guide"></div>
+            <p class="word"><span class="before">cl</span><span class="pivot">e</span><span class="after">nch</span></p>
+            <div class="guide"></div>
+          </div>
+        </div>
       </div>
     </section>
 

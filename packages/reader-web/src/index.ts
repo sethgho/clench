@@ -45,6 +45,13 @@ export interface MountOptions {
   autoFocus?: boolean
   /** "page" lets the host page show through behind the capture card (the extension overlay). */
   backdrop?: "solid" | "page"
+  /**
+   * The reader is one part of a page that scrolls, not the whole screen. It
+   * then leaves the page its scrolling: the wheel changes speed only while
+   * reading, a vertical swipe on the surface scrolls the page instead of
+   * changing speed, and the settings button is left out.
+   */
+  embedded?: boolean
   clock?: Clock
   /** Builds the session; the engine's `Session` by default. */
   createSession?: (doc: ClenchDocument, settings: Settings) => ReaderSession & { free?(): void }
@@ -98,6 +105,7 @@ export function mount(element: HTMLElement, doc: ClenchDocument, options: MountO
   root.setAttribute("aria-label", `clench reader: ${doc.title || "Untitled"}`)
   root.setAttribute("aria-roledescription", "speed reader")
   root.dataset.backdrop = options.backdrop ?? "solid"
+  if (options.embedded) root.dataset.embedded = ""
   root.dataset.view = controller.state.view
   // Colour the root before it is attached, so it does not crossfade from the default theme.
   const systemDark = ownerDocument.defaultView?.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false
@@ -109,12 +117,21 @@ export function mount(element: HTMLElement, doc: ClenchDocument, options: MountO
   }
   ownerDocument.addEventListener("visibilitychange", onVisibility)
 
+  // Embedded, the reader takes focus only when the visitor gives it; a
+  // control removed while focused sends no event, so this stays true then.
+  let focusWithin = false
+  const onFocusIn = () => (focusWithin = true)
+  const onFocusOut = (event: FocusEvent) => (focusWithin = event.relatedTarget instanceof Node && root.contains(event.relatedTarget))
+  root.addEventListener("focusin", onFocusIn)
+  root.addEventListener("focusout", onFocusOut)
+
   // A screen change can remove the focused control; keep keys working by
   // returning focus to the reader rather than leaving it on the page body.
   let lastView = controller.state.view
   const unsubscribe = controller.subscribe((state) => {
     if (state.view === lastView) return
     lastView = state.view
+    if (options.embedded && !focusWithin) return
     queueMicrotask(() => {
       const active = ownerDocument.activeElement
       if (!active || active === ownerDocument.body || !active.isConnected || !root.contains(active)) {
@@ -128,7 +145,7 @@ export function mount(element: HTMLElement, doc: ClenchDocument, options: MountO
     setPrefs(next)
     options.onPreferencesChange?.(next)
   }
-  const dispose = render(() => createComponent(ReaderView, { doc, controller, root, prefs, onPrefsChange }), root)
+  const dispose = render(() => createComponent(ReaderView, { doc, controller, root, prefs, onPrefsChange, embedded: options.embedded ?? false }), root)
   if (options.autoFocus !== false) root.focus({ preventScroll: true })
 
   let destroyed = false

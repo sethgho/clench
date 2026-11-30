@@ -133,7 +133,8 @@ never painted; `NO_COLOR` turns colour off.
 browser. It is a static page: there is no server behind it, nothing you read
 is sent anywhere, and it works offline after the first visit. The site's
 front page, <https://clench.sethgholson.com/>, is the landing page; its demo
-is the engine reading the pitch.
+is the reader itself, mounted in the page (`mount(…, { embedded: true })`),
+with the pitch as its document.
 
 - **Paste** text, HTML or Markdown (the type is detected, or choose it), or
   **drop or pick a file** (HTML, Markdown, text, PDF). This always works.
@@ -202,7 +203,7 @@ All reading logic is in Rust so that every host behaves the same:
 - **Hosts**: `apps/tui`, the terminal reader (Bun, OpenTUI, SolidJS), is a
   thin view: it fetches bytes, owns the clock, forwards keys and draws
   frames. `apps/web` is the site: the landing page (`index.html`,
-  `landing/`, plain HTML and CSS with the engine driving its demo) and the
+  `landing/`, plain HTML and CSS around an embedded reader) and the
   web reader under `read/` (Vite, SolidJS); the reader view it mounts is
   `packages/reader-web`, a self-contained `mount(element, doc)`
   that other browser hosts can reuse. `packages/host` holds what the hosts

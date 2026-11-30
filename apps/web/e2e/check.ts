@@ -149,24 +149,64 @@ async function landing(browser: Browser, site: string): Promise<void> {
     if (shots) await page.screenshot({ path: join(shots, "21-landing-full.png"), fullPage: true })
   })
 
-  await check("landing: the demo reads with the engine, stops, and goes faster", async () => {
-    const toggle = page.getByRole("button", { name: "Stop" })
-    await toggle.waitFor({ timeout: 20_000 })
-    // The demo only runs while it is on screen.
+  const demo = page.locator("#demo .clench-reader")
+  const speedLine = async () => Number((await demo.locator(".cr-speed-line").innerText()).match(/(\d+) wpm/)?.[1])
+
+  await check("landing demo: it is the reader, paused on its first word with the sentence shown", async () => {
     await page.locator("#demo").scrollIntoViewIfNeeded()
-    const first = await word()
-    await page.waitForFunction((was) => document.querySelector<HTMLElement>("#demo .word")?.innerText !== was, first)
-    const label = await page.locator("#demo-label").innerText()
-    assert(label.includes("running at 480 wpm"), label)
-    await toggle.click()
-    const stopped = await word()
+    await demo.locator(".cr-surface").waitFor({ timeout: 20_000 })
+    assert((await page.locator("#demo-still").count()) === 0, "the still word was left in place")
+    await page.waitForTimeout(800)
+    assert(!(await isPlaying(page)), "the demo started reading by itself")
+    const hint = (await demo.locator(".cr-hint-main").innerText()).replace(/\s+/g, " ")
+    assert(hint.includes("Hold the mouse button here to read"), hint)
+    assert((await speedLine()) === 480, `speed line says ${await speedLine()} wpm`)
+    await shot(page, "23-landing-demo-paused")
+    return hint
+  })
+
+  await check("landing demo: the wheel scrolls the page while it is paused", async () => {
+    const box = (await demo.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const before = await page.evaluate(() => window.scrollY)
+    await page.mouse.wheel(0, 120)
+    await page.waitForTimeout(300)
+    const after = await page.evaluate(() => window.scrollY)
+    assert(after > before, `scrollY stayed at ${after}`)
+    assert((await speedLine()) === 480, "the wheel changed the speed while paused")
+    await page.mouse.wheel(0, -120)
+    await page.waitForTimeout(300)
+  })
+
+  await check("landing demo: holding the mouse reads, dragging up goes faster, letting go pauses, then Space reads", async () => {
+    const box = (await demo.boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing !== undefined)
+    await page.waitForTimeout(900)
+    await shot(page, "24-landing-demo-reading")
+    await page.mouse.move(x, y - 90, { steps: 9 })
+    await page.waitForTimeout(200)
+    if (shots) await page.screenshot({ path: join(shots, "25-landing-demo-speed.png") })
+    await page.mouse.up()
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing === undefined)
+    const index = await wordIndex(page)
+    assert(index > 0, "no word went by while the mouse was held")
+    // The hints come back 450 ms after a pause.
     await page.waitForTimeout(700)
-    assert((await word()) === stopped, "the word changed after Stop")
-    await page.getByRole("button", { name: "Faster" }).click()
-    const faster = await page.locator("#demo-label").innerText()
-    assert(faster.includes("set to 540 wpm"), faster)
-    await page.getByRole("button", { name: "Go" }).click()
-    await page.waitForFunction(() => document.getElementById("demo-label")?.textContent?.includes("running at 540 wpm"))
+    const wpm = await speedLine()
+    assert(wpm > 480, `dragging up left the speed at ${wpm} wpm`)
+    const hint = (await demo.locator(".cr-hint-main").innerText()).replace(/\s+/g, " ")
+    assert(/Hold Space to read/.test(hint), hint)
+    await page.keyboard.down("Space")
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing !== undefined)
+    await page.waitForTimeout(500)
+    await page.keyboard.up("Space")
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing === undefined)
+    assert((await wordIndex(page)) > index, "Space did not read on")
+    return `${index} words by mouse, ${wpm} wpm after the drag`
   })
 
   await check("landing: Anton's licence is served next to the font", async () => {
@@ -198,8 +238,15 @@ async function landing(browser: Browser, site: string): Promise<void> {
     const m = await mobile.newPage()
     await check(`landing mobile ${width}×812: no horizontal scroll, touch targets at least 44px`, async () => {
       await m.goto(site)
-      await m.getByRole("button", { name: /Stop|Go/ }).waitFor({ timeout: 20_000 })
+      await m.locator("#demo").scrollIntoViewIfNeeded()
+      const surface = m.locator("#demo .cr-surface")
+      await surface.waitFor({ timeout: 20_000 })
+      const panning = await surface.evaluate((el) => getComputedStyle(el).touchAction)
+      assert(panning === "pan-y", `the demo's surface has touch-action ${panning}, which would trap scrolling`)
+      const hint = await m.locator("#demo .cr-hints").innerText()
+      assert(/Hold to read/.test(hint) && !/up or down/.test(hint), hint.replace(/\s+/g, " "))
       const a = await noHorizontalScroll(m)
+      if (width === 375 && shots) await m.screenshot({ path: join(shots, "26-landing-demo-mobile.png") })
       const targets = await m.evaluate(() =>
         Array.from(document.querySelectorAll<HTMLElement>("a, button"))
           .filter((el) => el.offsetParent !== null && !el.closest("p.mono"))
@@ -213,15 +260,6 @@ async function landing(browser: Browser, site: string): Promise<void> {
     await mobile.close()
   }
 
-  const calm = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" })
-  const c = await calm.newPage()
-  await check("landing: with reduced motion the demo waits for Go", async () => {
-    await c.goto(site)
-    await c.getByRole("button", { name: "Go" }).waitFor({ timeout: 20_000 })
-    const label = await c.locator("#demo-label").innerText()
-    assert(label.includes("set to 480 wpm"), label)
-  })
-  await calm.close()
 }
 
 async function run(browser: Browser, base: string): Promise<void> {
@@ -590,7 +628,7 @@ async function run(browser: Browser, base: string): Promise<void> {
     try {
       await page.goto(new URL("..", base).href)
       await page.getByRole("heading", { level: 1 }).waitFor()
-      await page.getByRole("button", { name: /Stop|Go/ }).waitFor({ timeout: 20_000 })
+      await page.locator("#demo .cr-surface").waitFor({ timeout: 20_000 })
     } finally {
       await context.setOffline(false)
     }
