@@ -214,6 +214,22 @@ export function ReaderView(props: ViewProps) {
     }
   }
 
+  // Where the hints begin, so the sentence above them knows how much room it has.
+  const [hintsTop, setHintsTop] = createSignal<number | undefined>(undefined)
+  let hintsObserver: ResizeObserver | undefined
+  const watchHints = (el: HTMLDivElement) => {
+    const measure = () => setHintsTop(el.isConnected ? el.offsetTop : undefined)
+    hintsObserver?.disconnect()
+    const Observer = win?.ResizeObserver
+    if (Observer) {
+      hintsObserver = new Observer(measure)
+      hintsObserver.observe(el)
+      hintsObserver.observe(root)
+    }
+    queueMicrotask(measure)
+  }
+  onCleanup(() => hintsObserver?.disconnect())
+
   // Focus: overlays take focus and give it back.
   let surface: HTMLButtonElement | undefined
   let settingsButton: HTMLButtonElement | undefined
@@ -397,8 +413,8 @@ export function ReaderView(props: ViewProps) {
               onContextMenu={(e) => e.preventDefault()}
             >
               <Word frame={frame()} width={width()} height={height()} wide={wide()} base={WORD_SIZE_PX[props.prefs().wordSize]} />
-              <SentenceText state={state()} wide={wide()} height={height()} />
-              <Hints state={state()} touch={touch()} prefs={props.prefs()} closable={controller.closable} needsPress={Boolean(props.embedded) && !focused()} embedded={props.embedded ?? false} />
+              <SentenceText state={state()} wide={wide()} height={height()} floor={hintsTop()} />
+              <Hints ref={watchHints} state={state()} touch={touch()} prefs={props.prefs()} closable={controller.closable} needsPress={Boolean(props.embedded) && !focused()} embedded={props.embedded ?? false} />
             </button>
             <div class="cr-top cr-chrome" aria-hidden={playing() ? "true" : undefined}>
               <Show when={controller.closable}>
@@ -476,14 +492,40 @@ function Word(props: { frame: Frame; width: number; height: number; wide: boolea
 }
 
 /** The sentence around the current word, from the engine: the word in ink, the rest muted. */
-function SentenceText(props: { state: ReaderState; wide: boolean; height: number }) {
+/** Space kept clear between the sentence and the hints below it, px. */
+const SENTENCE_GAP = 14
+
+function SentenceText(props: { state: ReaderState; wide: boolean; height: number; floor: number | undefined }) {
   const s = () => props.state.sentence
   const code = () => props.state.frame.is_marker || props.state.frame.block_kind === "code" || props.state.frame.block_kind === "table"
   const top = () => props.height / 2 + (props.wide ? 112 : 80)
-  const room = () => Math.max(0, props.height - top() - (props.wide ? 150 : 170))
+  const lineHeight = () => (props.wide ? 28 : 23)
+  // The sentence ends above the hints; until they are measured, above where they usually sit.
+  const room = () => Math.max(0, (props.floor !== undefined ? props.floor - SENTENCE_GAP : props.height - (props.wide ? 150 : 170)) - top())
+  // Whole lines only, so no line is cut through.
+  const lines = () => Math.floor(room() / lineHeight())
+  let box: HTMLParagraphElement | undefined
+  // A sentence longer than its room is scrolled so that the line with the current word is shown.
+  createEffect(() => {
+    const visible = lines()
+    props.state.frame.index
+    if (!s() || visible < 1) return
+    queueMicrotask(() => {
+      const current = box?.querySelector<HTMLElement>(".cr-current")
+      if (!box || !current) return
+      const line = Math.floor(current.offsetTop / lineHeight())
+      const first = Math.max(0, line - Math.floor((visible - 1) / 2))
+      const last = Math.max(0, Math.round(box.scrollHeight / lineHeight()) - visible)
+      box.scrollTop = Math.min(first, last) * lineHeight()
+    })
+  })
   return (
-    <Show when={s() && room() > 20}>
-      <p class={`cr-sentence cr-chrome${code() ? " cr-code" : ""}`} style={{ top: `${top()}px`, "max-height": `${room()}px` }}>
+    <Show when={s() && lines() >= 1}>
+      <p
+        ref={box}
+        class={`cr-sentence cr-chrome${code() ? " cr-code" : ""}`}
+        style={{ top: `${top()}px`, "max-height": `${lines() * lineHeight()}px` }}
+      >
         {s()!.before}
         <span class="cr-current">{s()!.token}</span>
         {s()!.after}
@@ -497,6 +539,7 @@ function Keycap(props: { binding: KeyBinding }) {
 }
 
 function Hints(props: {
+  ref?: (el: HTMLDivElement) => void
   state: ReaderState
   touch: boolean
   prefs: Preferences
@@ -516,7 +559,7 @@ function Hints(props: {
   }
   const keys = () => props.prefs.keys
   return (
-    <div class="cr-hints cr-chrome" aria-hidden="true">
+    <div class="cr-hints cr-chrome" aria-hidden="true" ref={props.ref}>
       <Show
         when={!props.touch}
         fallback={
