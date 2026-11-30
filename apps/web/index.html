@@ -3,19 +3,207 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Speed-read any post yourself, one word at a time. Runs entirely in your browser." />
+    <title>clench: read it yourself, meat bag</title>
+    <meta
+      name="description"
+      content="Don’t have an AI summarize everything. Clench shows any link one word at a time, at one fixed point, as fast as you can take it. No AI, no server."
+    />
     <meta name="referrer" content="no-referrer" />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#D02519" />
-    <title>clench</title>
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0B0B0C" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="clench" />
+    <meta property="og:title" content="Read it yourself, meat bag." />
+    <meta
+      property="og:description"
+      content="Clench shows any link one word at a time, at one fixed point, as fast as you can take it. No AI, no server."
+    />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="48x48" href="./icons/favicon-48.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <script>
+      // The reader used to live at this address. Links that carry something
+      // to read, and copies installed as an app, are sent on to it.
+      ;(function () {
+        var at = location
+        var carries = /[?&](url|text)=/.test(at.search) || /(^#|&)text=/.test(at.hash)
+        var installed = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true
+        if (carries || installed) at.replace("read/" + at.search + at.hash)
+      })()
+    </script>
+    <link rel="stylesheet" href="./landing/landing.css" />
   </head>
   <body>
-    <div id="app"></div>
-    <noscript>clench needs JavaScript and WebAssembly to read: the whole reader runs in your browser.</noscript>
-    <script type="module" src="./src/main.tsx"></script>
+    <div class="wrap">
+      <header class="top">
+        <a class="brand" href="./">
+          <img src="./landing/art/icon.svg" alt="" width="40" height="40" />
+          <span class="wordmark">cl<span class="e">e</span>nch</span>
+        </a>
+        <nav class="top-links" aria-label="Site">
+          <a class="quiet" href="https://github.com/sethgho/clench">GitHub</a>
+          <a class="cta small" href="read/">Read something</a>
+        </nav>
+      </header>
+
+      <main>
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="stamp">No AI inside</p>
+            <h1 class="display">
+              <span>Read it</span>
+              <span class="jitter">yourself,</span>
+              <span>meat bag.</span>
+            </h1>
+            <p class="lede">
+              Don’t have an AI summarize everything. Clench fires any link at your eyeballs one word at a time, at one fixed point, as
+              fast as you can take it.
+            </p>
+            <p class="actions">
+              <a class="cta" href="read/">Read something now</a>
+              <a class="outline" href="https://github.com/sethgho/clench">Source on GitHub</a>
+            </p>
+          </div>
+          <div class="hero-art">
+            <div class="mascot">
+              <img class="effort" src="./landing/art/effort.svg" alt="" />
+              <div class="head">
+                <img src="./landing/art/head.svg" alt="The clench mascot: a red brain gritting its teeth, eyes spinning" />
+                <img class="eye left" src="./landing/art/eye.svg" alt="" />
+                <img class="eye right" src="./landing/art/eye.svg" alt="" />
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <section class="band cream" aria-label="The reader, running">
+      <div class="strip edge" aria-hidden="true"><!--strip:edge--></div>
+      <div class="wrap demo" id="demo">
+        <p class="mono demo-label" id="demo-label">this is the whole product</p>
+        <div class="guide" aria-hidden="true"></div>
+        <p class="word" aria-live="off">
+          <span class="before" id="demo-before">cl</span><span class="pivot" id="demo-pivot">e</span
+          ><span class="after" id="demo-after">nch</span>
+        </p>
+        <div class="guide" aria-hidden="true"></div>
+        <p class="demo-controls" id="demo-controls" hidden>
+          <button type="button" class="solid" id="demo-toggle">Go</button>
+          <button type="button" id="demo-faster">Faster</button>
+        </p>
+      </div>
+    </section>
+
+    <div class="marquee">
+      <div class="marquee-track">
+        <p>
+          <span>No AI</span><i aria-hidden="true">/</i><span>No summary</span><i aria-hidden="true">/</i><span>No rewrites</span
+          ><i aria-hidden="true">/</i><span>No server</span><i aria-hidden="true">/</i><span>One word at a time</span
+          ><i aria-hidden="true">/</i><span>Read it yourself</span><i aria-hidden="true">/</i>
+        </p>
+        <p aria-hidden="true">
+          <span>No AI</span><i>/</i><span>No summary</span><i>/</i><span>No rewrites</span><i>/</i><span>No server</span><i>/</i
+          ><span>One word at a time</span><i>/</i><span>Read it yourself</span><i>/</i>
+        </p>
+      </div>
+    </div>
+
+    <section class="wrap block">
+      <h2 class="display">Three moves. <span class="hot">That’s it.</span></h2>
+      <div class="moves">
+        <div class="move">
+          <h3><span class="number">1</span> Feed it</h3>
+          <p>A link, a PDF, a file, a paste. Share to it from any app, or hand it the page you are already on.</p>
+          <div class="figure">
+            <div class="strip map" aria-hidden="true"><!--strip:map--></div>
+            <p class="mono">every piece gets a map: long ticks are headings</p>
+          </div>
+        </div>
+        <div class="move">
+          <h3><span class="number">2</span> Clench</h3>
+          <p>Hold to read. One word, one spot, pivot letter in red. Your eyes stop moving. Let go and it stops.</p>
+          <div class="figure centred" aria-hidden="true">
+            <div class="guide small"></div>
+            <p class="word small"><span class="before">cl</span><span class="pivot">e</span><span class="after">nch</span></p>
+            <div class="guide small"></div>
+          </div>
+        </div>
+        <div class="move">
+          <h3><span class="number">3</span> Go faster</h3>
+          <p>Drag up. The tape tells you how fast. Your face tells you when to stop.</p>
+          <div class="figure">
+            <div class="tape" aria-hidden="true">
+              <div class="strip speed"><!--strip:speed--></div>
+              <div class="needle"></div>
+            </div>
+            <p class="mono tape-labels"><span>100</span><span class="now">740 wpm</span><span>1500</span></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band cream">
+      <div class="wrap block refusals">
+        <div>
+          <h2 class="display minor">It will not</h2>
+          <ul class="display">
+            <li>Summarize<span class="dot">.</span></li>
+            <li>Rewrite<span class="dot">.</span></li>
+            <li>Skim for you<span class="dot">.</span></li>
+            <li>Phone home<span class="dot">.</span></li>
+          </ul>
+        </div>
+        <div class="reasons">
+          <p>
+            There is no AI anywhere in it. The engine splits, times, skips and annotates the author’s words. It never rewrites,
+            normalizes or summarizes them.
+          </p>
+          <p>
+            The web reader is a static page with no server behind it. Nothing you read is sent anywhere, and it works offline after
+            the first visit.
+          </p>
+        </div>
+      </div>
+      <div class="strip edge" aria-hidden="true"><!--strip:edge--></div>
+    </section>
+
+    <section class="wrap block">
+      <h2 class="display">Wherever you were <span class="hot">about to skim</span></h2>
+      <div class="hosts">
+        <div class="host">
+          <h3>Terminal</h3>
+          <p>One command. Slows at punctuation, never paints your background.</p>
+          <p class="mono">clench https://example.com/some-post --wpm 450</p>
+        </div>
+        <div class="host">
+          <h3>Web</h3>
+          <p>Paste, drop a file or hand it a link. Works offline after the first visit.</p>
+          <p class="mono"><a href="read/">clench.sethgholson.com/read</a></p>
+        </div>
+        <div class="host">
+          <h3>Chrome</h3>
+          <p>Opens the reader over the page you are on, exactly as your browser rendered it.</p>
+          <p class="mono">Alt+Shift+R</p>
+        </div>
+        <div class="host">
+          <h3>iPhone and Mac</h3>
+          <p>Share a page, a link or text to it, then choose Read now or Save for later.</p>
+          <p class="mono">iOS 18 and macOS 15, or later</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="band red closing">
+      <div class="wrap">
+        <img class="teeth" src="./landing/art/teeth.svg" alt="" />
+        <h2 class="display huge">Now clench.</h2>
+        <a class="cta dark" href="read/">Read something now</a>
+        <p class="mono">Open source, MIT licensed · <a href="https://github.com/sethgho/clench">github.com/sethgho/clench</a></p>
+      </div>
+    </footer>
+
+    <script type="module" src="./landing/demo.ts"></script>
   </body>
 </html>

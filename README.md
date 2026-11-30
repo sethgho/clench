@@ -49,7 +49,7 @@ older than 1.3.14 cannot run OpenTUI, and the scripts call the pinned one.
 | `bun run dev <source>` | Run the reader from source |
 | `bun run test` | Engine build, `cargo test`, Bun tests and `tsc --noEmit` |
 | `bun run build` | Standalone binary in `dist/clench` |
-| `bun run build:web` | Engine plus the static web reader in `apps/web/dist` |
+| `bun run build:web` | Engine plus the static site in `apps/web/dist`: the landing page and, under `read/`, the web reader |
 | `bun run dev:web` | Web reader dev server |
 | `bun run ext:build` | Engine plus the Chrome extension in `apps/extension/dist` |
 | `bun run apple:xcframework` | Build the engine for iOS and macOS into `ClenchCore.xcframework` plus Swift bindings |
@@ -129,9 +129,11 @@ never painted; `NO_COLOR` turns colour off.
 
 ## Web
 
-**<https://clench.sethgholson.com/>** runs the same engine in your
+**<https://clench.sethgholson.com/read/>** runs the same engine in your
 browser. It is a static page: there is no server behind it, nothing you read
-is sent anywhere, and it works offline after the first visit.
+is sent anywhere, and it works offline after the first visit. The site's
+front page, <https://clench.sethgholson.com/>, is the landing page; its demo
+is the engine reading the pitch.
 
 - **Paste** text, HTML or Markdown (the type is detected, or choose it), or
   **drop or pick a file** (HTML, Markdown, text, PDF). This always works.
@@ -141,8 +143,10 @@ is sent anywhere, and it works offline after the first visit.
   not, and clench has no server or proxy to fetch them, so it says so and
   asks you to paste or drop the page instead. A Chrome extension that reads
   the open tab is planned ([#2](https://github.com/sethgho/clench/issues/2)).
-- **Links:** `#text=<text>` opens text carried in the URL fragment, which the
-  browser never sends to a server; `?url=<address>` tries a fetch.
+- **Links:** `read/#text=<text>` opens text carried in the URL fragment,
+  which the browser never sends to a server; `read/?url=<address>` tries a
+  fetch. The same links at the site root, where the reader used to live, are
+  sent on to it.
 - **Share:** installed as an app in Chrome (desktop or Android), it can
   appear as a share target. Firefox and Safari, including every browser on
   iOS, do not support web share targets.
@@ -197,8 +201,10 @@ All reading logic is in Rust so that every host behaves the same:
   (`scripts/build-wasm.sh --no-default-features --features markdown`).
 - **Hosts**: `apps/tui`, the terminal reader (Bun, OpenTUI, SolidJS), is a
   thin view: it fetches bytes, owns the clock, forwards keys and draws
-  frames. `apps/web` is the web reader (Vite, SolidJS); the reader view it
-  mounts is `packages/reader-web`, a self-contained `mount(element, doc)`
+  frames. `apps/web` is the site: the landing page (`index.html`,
+  `landing/`, plain HTML and CSS with the engine driving its demo) and the
+  web reader under `read/` (Vite, SolidJS); the reader view it mounts is
+  `packages/reader-web`, a self-contained `mount(element, doc)`
   that other browser hosts can reuse. `packages/host` holds what the hosts
   share: the clock driver, key map, input types, bounded fetching and the
   wording of the ready and finished screens. `crates/clench-cli` is a

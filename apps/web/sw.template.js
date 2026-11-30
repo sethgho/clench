@@ -1,4 +1,4 @@
-// The clench service worker: precaches the app shell, engine and icons so
+// The clench service worker: precaches both pages, the engine and icons so
 // the reader works offline after the first visit. The build fills in the
 // cache name (versioned by the content of every file) and the file list.
 const CACHE = "__CACHE__"
@@ -29,8 +29,11 @@ self.addEventListener("fetch", (event) => {
   // Pages the reader fetches for the user are never cached or served from here.
   if (url.origin !== self.location.origin || !url.pathname.startsWith(new URL(self.registration.scope).pathname)) return
   if (request.mode === "navigate") {
+    // Offline, anything under read/ gets the reader and the rest the landing page.
+    const scope = new URL(self.registration.scope).pathname
+    const page = url.pathname.slice(scope.length).startsWith("read") ? "./read/" : "./"
     event.respondWith(
-      fetch(request).catch(() => caches.open(CACHE).then((cache) => cache.match("./", { ignoreSearch: true }))),
+      fetch(request).catch(() => caches.open(CACHE).then((cache) => cache.match(page, { ignoreSearch: true }))),
     )
     return
   }

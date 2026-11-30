@@ -1,4 +1,5 @@
-// Drives the built web reader in the locally installed Google Chrome.
+// Drives the built site (the landing page at the root, the reader under
+// read/) in the locally installed Google Chrome.
 //
 //   node apps/web/e2e/check.ts                 serves apps/web/dist at / and checks it
 //   node apps/web/e2e/check.ts --url <site>    checks a deployed copy instead
@@ -30,6 +31,8 @@ const TYPES: Record<string, string> = {
   ".css": "text/css",
   ".wasm": "application/wasm",
   ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
   ".webmanifest": "application/manifest+json",
 }
 
@@ -117,6 +120,108 @@ async function isPlaying(page: Page): Promise<boolean> {
 
 async function wordIndex(page: Page): Promise<number> {
   return Number(await page.locator(".clench-reader .cr-word").getAttribute("data-index"))
+}
+
+/** The landing page at the site root: it renders, its demo reads, and it hands over to the reader. */
+async function landing(browser: Browser, site: string): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } })
+  const page = await context.newPage()
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  const thirdParty: string[] = []
+  const origin = new URL(site).origin
+  page.on("request", (r) => {
+    const u = new URL(r.url())
+    if (u.origin !== origin && u.protocol.startsWith("http")) thirdParty.push(r.url())
+  })
+  const word = () => page.locator("#demo .word").innerText()
+
+  await check("landing: headline, and the poster font is served with the page", async () => {
+    await page.goto(site)
+    const heading = (await page.getByRole("heading", { level: 1 }).innerText()).replace(/\s+/g, " ")
+    assert(/read it yourself, meat bag\./i.test(heading), heading)
+    const loaded = await page.evaluate(async () => {
+      await document.fonts.ready
+      return document.fonts.check('40px "Anton"') && document.fonts.check('16px "IBM Plex Sans"')
+    })
+    assert(loaded, "Anton or IBM Plex Sans did not load")
+    await shot(page, "20-landing")
+    if (shots) await page.screenshot({ path: join(shots, "21-landing-full.png"), fullPage: true })
+  })
+
+  await check("landing: the demo reads with the engine, stops, and goes faster", async () => {
+    const toggle = page.getByRole("button", { name: "Stop" })
+    await toggle.waitFor({ timeout: 20_000 })
+    // The demo only runs while it is on screen.
+    await page.locator("#demo").scrollIntoViewIfNeeded()
+    const first = await word()
+    await page.waitForFunction((was) => document.querySelector<HTMLElement>("#demo .word")?.innerText !== was, first)
+    const label = await page.locator("#demo-label").innerText()
+    assert(label.includes("running at 480 wpm"), label)
+    await toggle.click()
+    const stopped = await word()
+    await page.waitForTimeout(700)
+    assert((await word()) === stopped, "the word changed after Stop")
+    await page.getByRole("button", { name: "Faster" }).click()
+    const faster = await page.locator("#demo-label").innerText()
+    assert(faster.includes("set to 540 wpm"), faster)
+    await page.getByRole("button", { name: "Go" }).click()
+    await page.waitForFunction(() => document.getElementById("demo-label")?.textContent?.includes("running at 540 wpm"))
+  })
+
+  await check("landing: Anton's licence is served next to the font", async () => {
+    const licence = await page.evaluate(async () => (await fetch("fonts/Anton-OFL.txt")).text())
+    assert(licence.includes("The Anton Project Authors") && licence.includes("SIL OPEN FONT LICENSE"), licence.slice(0, 80))
+  })
+
+  await check("landing: Read something now opens the reader", async () => {
+    await page.getByRole("link", { name: "Read something now" }).first().click()
+    await page.waitForURL(`${site}read/`)
+    await engineReady(page)
+  })
+
+  await check("landing: a link that carries something to read is sent on to the reader", async () => {
+    await page.goto(`${site}#text=${encodeURIComponent("Read the post yourself. It is short and honest.")}`)
+    await page.waitForURL((url) => url.pathname.endsWith("/read/"))
+    await page.locator(".clench-reader .cr-title").waitFor({ timeout: 20_000 })
+    assert((await readyText(page)).includes("9 words"), await readyText(page))
+  })
+
+  await check("landing: no requests to third parties and no page errors", async () => {
+    assert(thirdParty.length === 0, `third-party requests: ${thirdParty.join(", ")}`)
+    assert(errors.length === 0, `page errors: ${errors.join("; ")}`)
+  })
+  await context.close()
+
+  for (const width of [375, 320]) {
+    const mobile = await browser.newContext({ viewport: { width, height: 812 }, hasTouch: true, isMobile: true })
+    const m = await mobile.newPage()
+    await check(`landing mobile ${width}×812: no horizontal scroll, touch targets at least 44px`, async () => {
+      await m.goto(site)
+      await m.getByRole("button", { name: /Stop|Go/ }).waitFor({ timeout: 20_000 })
+      const a = await noHorizontalScroll(m)
+      const targets = await m.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>("a, button"))
+          .filter((el) => el.offsetParent !== null && !el.closest("p.mono"))
+          .map((el) => ({ name: el.textContent?.trim(), h: el.getBoundingClientRect().height }))
+          .filter((el) => el.h < 44),
+      )
+      assert(targets.length === 0, `touch targets under 44px: ${JSON.stringify(targets)}`)
+      if (width === 375 && shots) await m.screenshot({ path: join(shots, "22-landing-mobile-full.png"), fullPage: true })
+      return a
+    })
+    await mobile.close()
+  }
+
+  const calm = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" })
+  const c = await calm.newPage()
+  await check("landing: with reduced motion the demo waits for Go", async () => {
+    await c.goto(site)
+    await c.getByRole("button", { name: "Go" }).waitFor({ timeout: 20_000 })
+    const label = await c.locator("#demo-label").innerText()
+    assert(label.includes("set to 480 wpm"), label)
+  })
+  await calm.close()
 }
 
 async function run(browser: Browser, base: string): Promise<void> {
@@ -369,7 +474,7 @@ async function run(browser: Browser, base: string): Promise<void> {
         .map((n) => ({ name: n.split("/").pop(), local: new URL(n).origin === location.origin })),
     )
     assert(loaded.length > 0 && loaded.every((f) => f.local), `font files: ${JSON.stringify(loaded)}`)
-    const licence = await page.evaluate(async () => (await fetch("fonts/OFL.txt")).text())
+    const licence = await page.evaluate(async () => (await fetch("../fonts/OFL.txt")).text())
     assert(licence.includes("SIL OPEN FONT LICENSE"), "no OFL next to the fonts")
   })
 
@@ -480,6 +585,17 @@ async function run(browser: Browser, base: string): Promise<void> {
     await closeReader(page)
   })
 
+  await check("offline, the landing page loads too", async () => {
+    await context.setOffline(true)
+    try {
+      await page.goto(new URL("..", base).href)
+      await page.getByRole("heading", { level: 1 }).waitFor()
+      await page.getByRole("button", { name: /Stop|Go/ }).waitFor({ timeout: 20_000 })
+    } finally {
+      await context.setOffline(false)
+    }
+  })
+
   await check("no requests to third parties and no page errors", async () => {
     assert(thirdParty.length === 0, `third-party requests: ${thirdParty.join(", ")}`)
     assert(errors.length === 0, `page errors: ${errors.join("; ")}`)
@@ -533,11 +649,12 @@ async function run(browser: Browser, base: string): Promise<void> {
 
 const target = option("--url")
 const local = target ? undefined : await serve(option("--dir") ?? join(root, "apps/web/dist"))
-const base = target ?? local!.url
-console.log(`checking ${base}`)
+const site = target ?? local!.url
+console.log(`checking ${site}`)
 const browser = await chromium.launch({ channel: "chrome", headless: !headed })
 try {
-  await run(browser, base)
+  await landing(browser, site)
+  await run(browser, `${site}read/`)
 } finally {
   await browser.close()
   local?.server.close()
