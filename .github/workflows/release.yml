@@ -1,0 +1,162 @@
+name: Release
+
+# A tag such as v0.1.0 builds the terminal reader for each platform and
+# publishes a GitHub Release with the archives and their checksums. A pull
+# request that touches this pipeline builds and tries the same archives
+# without publishing them.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/actions/setup-toolchain/**
+      - apps/tui/**
+      - apps/web/public/install.sh
+      - scripts/build-wasm.sh
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  engine:
+    name: Engine (WebAssembly)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          cache-key: release
+      - run: bun install --frozen-lockfile
+      - run: bun run version:check
+      - name: Check that the tag names the workspace version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(./node_modules/.bin/bun -e 'console.log(require("./apps/tui/package.json").version)')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "The tag is $GITHUB_REF_NAME but the workspace version is $version. Run: bun run version:set <version>" >&2
+            exit 1
+          fi
+      - run: bun run build:wasm
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engine
+          path: crates/clench-wasm/pkg
+          if-no-files-found: error
+
+  terminal:
+    name: Terminal reader (${{ matrix.name }})
+    needs: engine
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each platform builds on its own kind of runner, because the
+        # terminal library ships one native build per platform and only the
+        # runner's own is installed. Labels: https://github.com/actions/runner-images
+        include:
+          - name: darwin-arm64
+            runner: macos-latest
+          - name: darwin-x64
+            runner: macos-15-intel
+          - name: linux-x64
+            runner: ubuntu-latest
+          - name: linux-arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+      - uses: actions/download-artifact@v8
+        with:
+          name: engine
+          path: crates/clench-wasm/pkg
+      - run: bun install --frozen-lockfile
+      - name: Build the executable
+        run: ./node_modules/.bin/bun apps/tui/scripts/build.ts
+      - name: Check that it runs and is built for this platform
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          dist/clench --version
+          dist/clench --help | head -n 3
+          case "$NAME" in
+            darwin-arm64) want="Mach-O 64-bit executable arm64" ;;
+            darwin-x64) want="Mach-O 64-bit executable x86_64" ;;
+            linux-x64) want="ELF 64-bit LSB.*x86-64" ;;
+            linux-arm64) want="ELF 64-bit LSB.*aarch64" ;;
+          esac
+          file dist/clench | grep -Eq "$want" || { file dist/clench; echo "not a $NAME build" >&2; exit 1; }
+      - name: Pack
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          mkdir pack
+          cp dist/clench LICENSE pack/
+          tar -czf "clench-$NAME.tar.gz" -C pack clench LICENSE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: clench-${{ matrix.name }}
+          path: clench-${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
+  installer:
+    name: Install script (${{ matrix.runner }})
+    needs: terminal
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: clench-*
+          merge-multiple: true
+          path: out
+      - name: Install from the archives just built, as a visitor would from a release
+        run: |
+          if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+          (cd out && $sum clench-*.tar.gz > SHA256SUMS)
+          (cd out && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 2
+          CLENCH_DOWNLOAD_BASE=http://127.0.0.1:8765 CLENCH_INSTALL_DIR="$RUNNER_TEMP/bin" sh apps/web/public/install.sh
+          "$RUNNER_TEMP/bin/clench" --version
+      - name: Refuse an archive that does not match its checksum
+        run: |
+          sed -i.bak -E 's/^[0-9a-f]{64}/0000000000000000000000000000000000000000000000000000000000000000/' out/SHA256SUMS
+          if CLENCH_DOWNLOAD_BASE=http://127.0.0.1:8765 CLENCH_INSTALL_DIR="$RUNNER_TEMP/bin2" sh apps/web/public/install.sh; then
+            echo "the install script accepted a wrong checksum" >&2
+            exit 1
+          fi
+
+  publish:
+    name: Publish the release
+    if: github.ref_type == 'tag'
+    needs: [terminal, installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: clench-*
+          merge-multiple: true
+          path: out
+      - name: Write the checksums
+        run: cd out && sha256sum clench-*.tar.gz > SHA256SUMS && cat SHA256SUMS
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "clench ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag

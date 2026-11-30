@@ -14,7 +14,27 @@ breaks. There is no AI anywhere in it, and the engine never alters the
 author's words: it splits, times, skips and annotates, but never rewrites,
 normalizes or summarizes.
 
-## Quick start
+## Install
+
+The terminal reader, for macOS and Linux (Apple silicon, Intel and arm64):
+
+```sh
+curl -fsSL https://clench.sethgholson.com/install.sh | sh
+clench https://example.com/some-post
+```
+
+The script downloads the archive for your machine from the latest
+[release](https://github.com/sethgho/clench/releases/latest), checks it
+against the release's `SHA256SUMS`, and puts `clench` in `~/.local/bin`
+(`CLENCH_INSTALL_DIR` changes that, `CLENCH_VERSION=v0.1.0` picks a
+release). To do it by hand, download `clench-<os>-<arch>.tar.gz` from the
+release and unpack it. On a Mac, an archive downloaded with a browser is
+quarantined, and the system refuses to run what is inside until you clear
+that: `xattr -d com.apple.quarantine clench`. The builds are not notarized.
+
+The web reader needs no install: <https://clench.sethgholson.com/read/>.
+
+## Build from source
 
 Requirements: [Bun](https://bun.sh) (any recent version, used only to
 install; the scripts run a pinned Bun from `node_modules`), Rust with the
@@ -49,6 +69,7 @@ older than 1.3.14 cannot run OpenTUI, and the scripts call the pinned one.
 | `bun run dev <source>` | Run the reader from source |
 | `bun run test` | Engine build, `cargo test`, Bun tests and `tsc --noEmit` |
 | `bun run build` | Standalone binary in `dist/clench` |
+| `git tag v<version> && git push origin v<version>` | Cut a release: `.github/workflows/release.yml` builds the terminal reader for four platforms and publishes them with checksums. The tag must name the workspace version (`bun run version:set`) |
 | `bun run build:web` | Engine plus the static site in `apps/web/dist`: the landing page and, under `read/`, the web reader |
 | `bun run dev:web` | Web reader dev server |
 | `bun run ext:build` | Engine plus the Chrome extension in `apps/extension/dist` |
