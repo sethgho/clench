@@ -149,6 +149,35 @@ async function landing(browser: Browser, site: string): Promise<void> {
     if (shots) await page.screenshot({ path: join(shots, "21-landing-full.png"), fullPage: true })
   })
 
+  const mascotLevel = () => page.locator("#mascot .rig").evaluate((el) => el.className.match(/lvl-(\w+)/)?.[1])
+  const untilLevel = (level: string) =>
+    page.waitForFunction((want) => document.querySelector("#mascot .rig")?.classList.contains(`lvl-${want}`), level, { timeout: 6000 })
+
+  await check("landing mascot: no effort dashes; it tenses on hover, strains harder while pressed, is spent, then recovers", async () => {
+    await page.evaluate(() => window.scrollTo(0, 0))
+    assert((await page.locator('img[src*="effort"]').count()) === 0, "the effort dashes are still on the page")
+    assert((await page.locator("#mascot .rig img").count()) >= 17, "the mascot's layers are missing")
+    const broken = await page.locator("#mascot img").evaluateAll((imgs) => imgs.filter((i) => !(i as HTMLImageElement).naturalWidth).length)
+    assert(broken === 0, `${broken} mascot layers did not load`)
+    assert((await mascotLevel()) === "2", `at rest the mascot is at level ${await mascotLevel()}`)
+    const box = (await page.locator("#mascot").boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await untilLevel("3")
+    await shot(page, "27-landing-mascot-hover")
+    await page.mouse.down()
+    await untilLevel("4")
+    await untilLevel("5")
+    if (shots) await page.screenshot({ path: join(shots, "28-landing-mascot-meltdown.png") })
+    await page.mouse.up()
+    await untilLevel("spent")
+    if (shots) {
+      await page.waitForTimeout(700)
+      await page.screenshot({ path: join(shots, "29-landing-mascot-spent.png") })
+    }
+    await page.mouse.move(4, 4)
+    await untilLevel("2")
+  })
+
   const demo = page.locator("#demo .clench-reader")
   const speedLine = async () => Number((await demo.locator(".cr-speed-line").innerText()).match(/(\d+) wpm/)?.[1])
 
@@ -186,6 +215,7 @@ async function landing(browser: Browser, site: string): Promise<void> {
     await page.mouse.down()
     await page.waitForFunction(() => document.querySelector<HTMLElement>(".clench-reader")?.dataset.playing !== undefined)
     await page.waitForTimeout(900)
+    assert((await mascotLevel()) === "3", `while the demo reads at 480 wpm the mascot is at level ${await mascotLevel()}`)
     await shot(page, "24-landing-demo-reading")
     await page.mouse.move(x, y - 90, { steps: 9 })
     await page.waitForTimeout(200)

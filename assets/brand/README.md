@@ -11,11 +11,17 @@ these.
 | `icon-tinted.svg` | iOS tinted appearance, grayscale |
 | `icon-small.svg` | Simplified drawing for 48 px and below (four teeth, no guide marks) |
 | `icon-maskable.svg` | The icon inside the maskable safe zone, for the web manifest |
-| `mascot.svg` | The mascot head with effort lines, for the README and marketing |
+| `mascot.svg` | The mascot: a brain with a face, turned a little and lit from the upper left. Written by `scripts/mascot.py`; do not edit it by hand |
 
-The landing page (`apps/web/landing/art`) uses the mascot cut into layers
-so its parts can move: `head.svg`, `eye.svg`, `effort.svg` (the effort
-lines) and `teeth.svg`, plus `icon.svg`, the icon on its dark ground.
-Redraw those when `mascot.svg` or `icon-dark.svg` changes.
+`python3 scripts/mascot.py` draws the mascot and writes three things: the
+master here, the copy in the Apple app's asset catalog, and the layers the
+landing page moves (`apps/web/landing/art/mascot`: head, folds, eye parts,
+brows, mouth, teeth, sweat and steam, each its own file). Change the mascot
+in the script, run it, and render `assets/logo.png`, `assets/logo-768.png`
+and the web reader's `icons/logo-480.png` again from the master, centred on
+black.
+
+`apps/web/landing/art` also holds `teeth.svg`, cut from the icon, and
+`icon.svg`, the icon on its dark ground.
 
 Colours: red `#D02519`, dark-ground red `#FF5442`, cream `#F8F0E0`, ink `#0B0B0C`.

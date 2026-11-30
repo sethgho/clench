@@ -281,7 +281,7 @@ struct WelcomeView: View {
             .aspectRatio(contentMode: .fit)
             .frame(width: 300, height: 225)
             .offset(x: strain && model.beat == .hold && !reading ? 1.5 : 0, y: strain && model.beat == .hold && !reading ? -1 : 0)
-            .scaleEffect(landed ? 0.04 : (reading && !reduceMotion ? 7 : 1), anchor: UnitPoint(x: 0.5, y: reading ? 0.74 : 0.5))
+            .scaleEffect(landed ? 0.04 : (reading && !reduceMotion ? 7 : 1), anchor: UnitPoint(x: reading ? 0.52 : 0.5, y: reading ? 0.76 : 0.5))
             .opacity(landed || reading ? 0 : 1)
             .position(target)
             .animation(.easeIn(duration: reduceMotion ? 0.15 : 0.5), value: reading)

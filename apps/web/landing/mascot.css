@@ -1,0 +1,112 @@
+/* The mascot rig: the drawing in layers (art/mascot, drawn by
+   scripts/mascot.py). A level class on .rig sets the pose and how hard every
+   loop runs, from lvl-0 (resting) through lvl-2 (the drawing as it is) to
+   lvl-5 (meltdown), and lvl-spent for afterwards. Lengths are hundredths of
+   the rig's width (cqw), so it works at any size. mascot.ts picks the level. */
+.rig { position: relative; width: 100%; aspect-ratio: 1; container-type: inline-size;
+  --spin: 3s; --spin-dir: normal; --breath: .012; --breath-dur: 1.8s;
+  --jit: 0; --jit-rot: 0deg; --jit-dur: .13s; --tilt: 0deg; --grow: 1; --sag: 0;
+  --brow-y: 0; --brow-rot: 0deg; --brow-shiver: 0deg; --lid: 1; --bulge: 0;
+  --jaw: 0; --grind: 0; --grind-dur: .2s; --chatter: 0;
+  --throb: 0; --throb-dur: 1s; --heat: 0; --sway: .5deg; --sway-dur: 2.6s; --pupil: 1; }
+.rig .l, .rig .l > img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.rig-pose, .rig-pop, .rig-sway, .rig-jx, .rig-jy, .rig-breath, .rig-turn { position: absolute; inset: 0; }
+.rig-sway { transform-origin: 50% 100%; animation: rig-sway var(--sway-dur) ease-in-out infinite; }
+.rig-pose { transform-origin: 50% 96%; transform: translateY(calc(var(--sag) * 1cqw)) rotate(var(--tilt)) scale(var(--grow)); transition: transform .5s cubic-bezier(.3, 1.7, .5, 1); }
+.rig-pop { transform-origin: 50% 100%; }
+.rig.pop-a .rig-pop { animation: rig-pop-a .42s ease-out; }
+.rig.pop-b .rig-pop { animation: rig-pop-b .42s ease-out; }
+.rig-jx { animation: rig-jx var(--jit-dur) linear infinite; }
+.rig-jy { animation: rig-jy calc(var(--jit-dur) * 1.37) linear infinite; }
+.rig-breath { transform-origin: 50% 100%; animation: rig-breath var(--breath-dur) ease-in-out infinite; }
+.rig .throb { transform-origin: 50% 40%; animation: rig-throb var(--throb-dur) ease-out infinite; }
+.rig .brain, .rig .face { filter: brightness(calc(1 + var(--heat) * .17)) saturate(calc(1 + var(--heat) * .2)); transition: filter .5s; }
+
+.rig .eye { position: absolute; top: 42.578%; width: 24.219%; aspect-ratio: 1; }
+.rig .eye.el { left: 21.094%; }
+.rig .eye.er { left: 54.688%; }
+.rig .eye-pose, .rig .eye-in { position: absolute; inset: 0; }
+.rig .eye-pose { transform: scaleY(var(--lid)); transition: transform .35s cubic-bezier(.3, 1.7, .5, 1); }
+.rig .eye img { position: absolute; display: block; }
+.rig .eye .white { inset: 0; width: 100%; height: 100%; }
+.rig .eye .spiral-flip { position: absolute; left: 9.677%; top: 9.677%; width: 80.645%; height: 80.645%; }
+.rig .eye.er .spiral-flip { transform: scaleX(-1); }
+.rig .eye .spiral { inset: 0; width: 100%; height: 100%; animation: rig-spin var(--spin) linear infinite var(--spin-dir); }
+
+.rig .eye .pupil-move, .rig .eye .pupil, .rig .eye .lid { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rig .eye .pupil { transform: scale(var(--pupil)); transition: transform .35s cubic-bezier(.3, 1.7, .5, 1); }
+.rig.lvl-0 .pupil-move, .rig.lvl-1 .pupil-move, .rig.lvl-2 .pupil-move { animation: rig-glance 6.5s ease-in-out infinite; }
+.rig.lvl-4 .pupil-move, .rig.lvl-5 .pupil-move { animation: rig-quiver .08s linear infinite alternate; }
+
+.rig .brow { transition: transform .4s cubic-bezier(.3, 1.7, .5, 1); }
+.rig .brow.bl, .rig .brow.bl > img { transform-origin: 32.1% 43.2%; }
+.rig .brow.br, .rig .brow.br > img { transform-origin: 67.9% 43.2%; }
+.rig .brow.bl { transform: translateY(calc(var(--brow-y) * 1cqw)) rotate(var(--brow-rot)); }
+.rig .brow.br { transform: translateY(calc(var(--brow-y) * 1cqw)) rotate(calc(var(--brow-rot) * -1)); }
+.rig .brow > img { animation: rig-shiver .09s linear infinite alternate; }
+
+.rig .mouth .back { transform-origin: 50% 78.1%; transform: scaleY(calc(1 + var(--jaw) * .086)); transition: transform .3s cubic-bezier(.3, 1.7, .5, 1); }
+.rig .mouth .tt { transform: translateY(calc(var(--jaw) * -1cqw)); transition: transform .3s cubic-bezier(.3, 1.7, .5, 1); }
+.rig .mouth .tb-pose { transform: translateY(calc(var(--jaw) * 1cqw)); transition: transform .3s cubic-bezier(.3, 1.7, .5, 1); }
+.rig .mouth .tb-chat { animation: rig-chatter .055s linear infinite alternate; }
+.rig .mouth .tb { animation: rig-grind var(--grind-dur) linear infinite alternate; }
+
+.rig .drop { position: absolute; width: 9.375%; opacity: 0; display: block; }
+.rig .drop.d1 { left: 74.6%; top: 16.6%; }
+.rig .drop.d2 { left: 7%; top: 31%; width: 7.5%; }
+.rig .drop.d3 { left: 85%; top: 40%; width: 6.6%; }
+.rig .puff { position: absolute; top: -3%; width: 17.6%; opacity: 0; display: block; }
+.rig .puff.p1 { left: 18%; } .rig .puff.p2 { left: 42%; top: -7%; } .rig .puff.p3 { left: 64%; }
+
+/* 0 Resting: heavy lids, slack jaw, slow breath. */
+.rig.lvl-0 { --pupil: 1.12; --sway: 1.6deg; --sway-dur: 5.2s; --spin: 16s; --breath: .024; --breath-dur: 3.6s; --brow-y: -2.6; --brow-rot: -13deg; --lid: .42; --jaw: 1.1; --grow: .97; --sag: .6; }
+/* 1 Reading: eyes open, brows easy, mouth shut. */
+.rig.lvl-1 { --pupil: 1.06; --sway: .9deg; --sway-dur: 3.4s; --spin: 7s; --breath: .015; --breath-dur: 2.6s; --brow-y: -1.4; --brow-rot: -7deg; --jaw: .3; --grow: .985; }
+/* 2 Focused: the drawing as it was. */
+.rig.lvl-2 .drop.d1 { opacity: 1; }
+/* 3 Straining: clench, grind, first tremble, one eye twitches. */
+.rig.lvl-3 { --pupil: .9; --sway: 0deg; --spin: 1.5s; --breath: .01; --breath-dur: 1s; --jit: .18; --jit-rot: .25deg; --brow-y: .7; --brow-rot: 4deg; --brow-shiver: 1.2deg; --lid: .9;
+  --jaw: -.25; --grind: .35; --throb: .012; --heat: .3; --grow: 1.015; }
+/* 4 Redlining: shaking, flushed, eyes bulging in turn, sweat pouring. */
+.rig.lvl-4 { --pupil: .74; --sway: 0deg; --spin: .75s; --breath: .008; --breath-dur: .6s; --jit: .42; --jit-rot: .6deg; --jit-dur: .1s; --brow-y: 1.2; --brow-rot: 7deg; --brow-shiver: 2.4deg; --lid: .86;
+  --bulge: .14; --jaw: -.3; --grind: .6; --grind-dur: .13s; --throb: .03; --throb-dur: .5s; --heat: .65; --grow: 1.035; }
+/* 5 Meltdown: everything at once, and steam. */
+.rig.lvl-5 { --pupil: .56; --sway: 0deg; --spin: .36s; --breath: .006; --breath-dur: .4s; --jit: .9; --jit-rot: 1.2deg; --jit-dur: .07s; --brow-y: 1.6; --brow-rot: 9deg; --brow-shiver: 4deg; --lid: 1.06;
+  --bulge: .26; --jaw: 0; --grind: .9; --grind-dur: .09s; --chatter: .5; --throb: .06; --throb-dur: .32s; --heat: 1; --grow: 1.06; }
+/* Spent: it is over. Slumped, brows up, jaw hanging, eyes unwinding. */
+.rig.lvl-spent { --pupil: 1.25; --sway: 2deg; --sway-dur: 6s; --spin: 9s; --spin-dir: reverse; --breath: .03; --breath-dur: 4.2s; --brow-y: -2.2; --brow-rot: -34deg; --lid: .62; --jaw: 1.9; --grow: .95; --sag: 1.4; --tilt: -5deg; --heat: .15; }
+
+.rig.lvl-0 .eye-in, .rig.lvl-1 .eye-in, .rig.lvl-2 .eye-in { animation: rig-blink 4.2s infinite; }
+.rig.lvl-spent .eye-in { animation: rig-blink 5.5s infinite; }
+.rig.lvl-3 .eye.el .eye-in { animation: rig-twitch 2.3s infinite; }
+.rig.lvl-4 .eye.el .eye-in, .rig.lvl-5 .eye.el .eye-in { animation: rig-bulge calc(var(--throb-dur) * 2) ease-out infinite; }
+.rig.lvl-4 .eye.er .eye-in, .rig.lvl-5 .eye.er .eye-in { animation: rig-bulge calc(var(--throb-dur) * 2) ease-out infinite; animation-delay: calc(var(--throb-dur) * -1); }
+.rig.lvl-3 .drop.d1 { animation: rig-drip 1.9s ease-in infinite; }
+.rig.lvl-4 .drop { animation: rig-drip 1.15s ease-in infinite; }
+.rig.lvl-5 .drop { animation: rig-drip .8s ease-in infinite; }
+.rig.lvl-4 .drop.d2, .rig.lvl-5 .drop.d2 { animation-delay: -.4s; }
+.rig.lvl-4 .drop.d3, .rig.lvl-5 .drop.d3 { animation-delay: -.75s; }
+.rig.lvl-spent .drop.d1 { animation: rig-drip 3.4s ease-in infinite; }
+.rig.lvl-5 .puff { animation: rig-steam 1s ease-out infinite; }
+.rig.lvl-5 .puff.p2 { animation-delay: -.33s; }
+.rig.lvl-5 .puff.p3 { animation-delay: -.66s; }
+
+@keyframes rig-pop-a { 0% { transform: scale(1); } 30% { transform: scale(1.07, .92); } 62% { transform: scale(.97, 1.05); } 100% { transform: scale(1); } }
+@keyframes rig-pop-b { 0% { transform: scale(1); } 30% { transform: scale(1.07, .92); } 62% { transform: scale(.97, 1.05); } 100% { transform: scale(1); } }
+@keyframes rig-sway { 0%, 100% { transform: rotate(calc(var(--sway) * -1)); } 50% { transform: rotate(var(--sway)); } }
+@keyframes rig-jx { 0%, 100% { transform: translateX(calc(var(--jit) * -1cqw)); } 50% { transform: translateX(calc(var(--jit) * 1cqw)); } }
+@keyframes rig-jy { 0%, 100% { transform: translateY(calc(var(--jit) * .8cqw)) rotate(calc(var(--jit-rot) * -1)); } 50% { transform: translateY(calc(var(--jit) * -.8cqw)) rotate(var(--jit-rot)); } }
+@keyframes rig-breath { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(calc(1 - var(--breath) * .5), calc(1 + var(--breath))); } }
+@keyframes rig-throb { 0%, 70%, 100% { transform: scale(1); } 12% { transform: scale(calc(1 + var(--throb))); } 30% { transform: scale(calc(1 + var(--throb) * .3)); } 42% { transform: scale(calc(1 + var(--throb) * .8)); } }
+@keyframes rig-spin { to { transform: rotate(360deg); } }
+@keyframes rig-shiver { from { transform: rotate(calc(var(--brow-shiver) * -1)); } to { transform: rotate(var(--brow-shiver)); } }
+@keyframes rig-grind { from { transform: translateX(calc(var(--grind) * -1cqw)); } to { transform: translateX(calc(var(--grind) * 1cqw)); } }
+@keyframes rig-chatter { from { transform: translateY(0); } to { transform: translateY(calc(var(--chatter) * 1cqw)); } }
+@keyframes rig-glance { 0%, 38%, 100% { transform: translate(0, 0); } 44%, 62% { transform: translate(-7%, -2%); } 68%, 86% { transform: translate(6%, 1%); } }
+@keyframes rig-quiver { from { transform: translate(-1.5%, 1%); } to { transform: translate(1.5%, -1%); } }
+@keyframes rig-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.08); } }
+@keyframes rig-twitch { 0%, 78%, 86%, 94%, 100% { transform: scale(1); } 82% { transform: scale(1.04, .68); } 90% { transform: scale(1.03, .74); } }
+@keyframes rig-bulge { 0%, 50%, 100% { transform: scale(1); } 14% { transform: scale(calc(1 + var(--bulge))); } }
+@keyframes rig-drip { 0% { opacity: 0; transform: translateY(-1cqw) scale(.4); } 15% { opacity: 1; transform: translateY(0) scale(1); } 70% { opacity: 1; transform: translateY(7cqw) scale(1); } 100% { opacity: 0; transform: translateY(13cqw) scale(.9); } }
+@keyframes rig-steam { 0% { opacity: 0; transform: translateY(5cqw) scale(.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-13cqw) scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .rig *, .rig { animation: none !important; } }

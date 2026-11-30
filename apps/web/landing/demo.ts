@@ -3,6 +3,7 @@
 // Until then, and if it cannot load, the page keeps the still word it was
 // served with.
 import wasmUrl from "../../../crates/clench-wasm/pkg/clench_bg.wasm?url"
+import type { DemoState } from "./mascot"
 
 const TITLE = "Read it yourself, meat bag"
 /** The pitch, in the page's own words, with headings so the map has sections. */
@@ -33,6 +34,11 @@ async function start(host: HTMLElement): Promise<void> {
   })
   // Past the capture card: the page around it has already said what this is.
   reader.controller.open()
+  // The mascot at the top of the page strains along with the reading.
+  reader.controller.subscribe((state) => {
+    const detail: DemoState = { playing: state.frame.state === "playing", finished: state.view === "finished", wpm: state.frame.wpm }
+    window.dispatchEvent(new CustomEvent("clench:demo", { detail }))
+  })
   document.getElementById("demo-still")?.remove()
 }
 

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo-768.png" alt="clench mascot: a red brain gritting its teeth, eyes spinning" width="384"></p>
+<p align="center"><img src="assets/logo-768.png" alt="clench mascot: a red brain gritting its teeth, eyes locked on one point" width="384"></p>
 
 # clench
 
@@ -203,7 +203,8 @@ All reading logic is in Rust so that every host behaves the same:
 - **Hosts**: `apps/tui`, the terminal reader (Bun, OpenTUI, SolidJS), is a
   thin view: it fetches bytes, owns the clock, forwards keys and draws
   frames. `apps/web` is the site: the landing page (`index.html`,
-  `landing/`, plain HTML and CSS around an embedded reader) and the
+  `landing/`, plain HTML and CSS around an embedded reader, with the
+  mascot as layers that a level class animates) and the
   web reader under `read/` (Vite, SolidJS); the reader view it mounts is
   `packages/reader-web`, a self-contained `mount(element, doc)`
   that other browser hosts can reuse. `packages/host` holds what the hosts
