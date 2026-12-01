@@ -131,6 +131,15 @@ ul.display { margin-top: 12px; font-size: clamp(48px, 8vw, 116px); line-height: 
 .host .mono { font-size: 13px; color: var(--cream); }
 .host .mono a { text-decoration: underline; text-underline-offset: 3px; }
 
+/* Privacy page */
+.prose { max-width: 44rem; padding: clamp(32px, 6vw, 80px) 0 clamp(64px, 9vw, 128px); }
+.prose h2 { margin-top: 48px; padding-top: 16px; border-top: 3px solid var(--hot); font-family: var(--poster); font-weight: 400; font-size: 30px; line-height: 1; text-transform: uppercase; }
+.prose p { margin-top: 16px; color: var(--dim); }
+.prose p.lede { margin-top: 28px; }
+.prose p.mono { color: var(--dim); }
+.prose span.mono { font-size: 0.9em; color: var(--cream); }
+.prose a { color: var(--cream); text-decoration: underline; text-underline-offset: 3px; }
+
 /* Closing */
 .closing .wrap { padding-top: clamp(48px, 7vw, 104px); padding-bottom: max(40px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
 .closing .teeth { width: min(100%, 520px); height: auto; animation: shake 0.11s steps(2) infinite; }

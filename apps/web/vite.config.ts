@@ -18,8 +18,8 @@ function gitCommit(): string {
 
 const { version } = JSON.parse(readFileSync(join(here, "package.json"), "utf8")) as { version: string }
 
-/** The site's pages: the landing page at the root and the reader under read/. */
-const PAGES = ["index.html", "read/index.html"]
+/** The site's pages: the landing page at the root, the reader under read/ and the privacy page. */
+const PAGES = ["index.html", "read/index.html", "privacy/index.html"]
 
 function publicFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -37,6 +37,8 @@ function serviceWorker(): Plugin {
   return {
     name: "clench-service-worker",
     apply: "build",
+    // After Vite drops the script chunks that held only a stylesheet, which must not be listed.
+    enforce: "post",
     generateBundle(_options, bundle) {
       const hash = createHash("sha256")
       const files: string[] = []

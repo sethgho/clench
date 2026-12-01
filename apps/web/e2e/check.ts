@@ -308,6 +308,15 @@ async function landing(browser: Browser, site: string): Promise<void> {
     assert(downloads === "https://github.com/sethgho/clench/releases/latest", String(downloads))
   })
 
+  await check("landing: the footer leads to the privacy page, which names the extension and the Limited Use policy", async () => {
+    const privacy = await page.context().newPage()
+    await privacy.goto(new URL(String(await page.locator(".closing a", { hasText: "Privacy" }).getAttribute("href")), site).href)
+    const text = (await privacy.locator("main").innerText()).replace(/\s+/g, " ")
+    assert(/^privacy/i.test(text) && /the chrome extension/i.test(text) && text.includes("Limited Use requirements"), text.slice(0, 120))
+    assert((await privacy.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, "the privacy page scrolls sideways")
+    await privacy.close()
+  })
+
   await check("landing: Read something now opens the reader", async () => {
     await page.getByRole("link", { name: "Read something now" }).first().click()
     await page.waitForURL(`${site}read/`)
