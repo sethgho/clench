@@ -21,6 +21,9 @@ const { version } = JSON.parse(readFileSync(join(here, "package.json"), "utf8"))
 /** The site's pages: the landing page at the root, the reader under read/ and the privacy page. */
 const PAGES = ["index.html", "read/index.html", "privacy/index.html"]
 
+/** Public files that only link-preview crawlers ask for, so the reader does not keep them for offline use. */
+const NOT_PRECACHED = new Set(["og.png"])
+
 function publicFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
@@ -49,6 +52,7 @@ function serviceWorker(): Plugin {
       const pub = join(here, "public")
       for (const path of publicFiles(pub).sort()) {
         const name = relative(pub, path).split("\\").join("/")
+        if (NOT_PRECACHED.has(name)) continue
         files.push(name)
         hash.update(name).update(readFileSync(path))
       }

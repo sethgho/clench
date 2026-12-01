@@ -6,9 +6,9 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { chromium, type BrowserContext, type Frame, type Page, type Worker } from "playwright-core"
+import { HEADLINE, MASCOT, WORDMARK, poster, renderPoster } from "../../web/poster/poster.ts"
 
 const here = import.meta.dirname
-const root = join(here, "../../..")
 const shots = join(here, "screenshots")
 
 /** Where the demo article appears to live. Nothing is fetched: the test build is allowed this address and the article is served from this folder. */
@@ -16,8 +16,6 @@ const ARTICLE_URL = "https://clench.sethgholson.com/field-notes/read-it-yourself
 const SCREEN = { width: 1280, height: 800 }
 /** The word on screen in the reading screenshot. */
 const READING_WORD = "everything."
-
-const dataUrl = (path: string, type: string) => `data:${type};base64,${readFileSync(join(root, path)).toString("base64")}`
 
 /** A copy of the test build whose one host permission is the demo article's site. */
 function extensionFor(site: string, dir: string): string {
@@ -100,42 +98,19 @@ async function screenshots(context: BrowserContext, worker: Worker): Promise<voi
   await page.close()
 }
 
-const FONTS = `
-  @font-face { font-family: "Anton"; src: url("${dataUrl("apps/web/landing/fonts/anton-latin-400-normal.woff2", "font/woff2")}") format("woff2"); }
-  @font-face { font-family: "IBM Plex Mono"; font-weight: 500; src: url("${dataUrl("packages/reader-web/fonts/IBMPlexMono-Medium.woff2", "font/woff2")}") format("woff2"); }
-`
-const MASCOT = dataUrl("assets/brand/mascot.svg", "image/svg+xml")
-
-const TILE_STYLE = `
-  ${FONTS}
-  html, body { margin: 0; height: 100%; }
-  body { display: flex; align-items: center; justify-content: center; background: #0B0B0C; color: #F8F0E0; overflow: hidden; }
-  img { display: block; flex: none; }
-  .hot { color: #FF5442; }
-`
-
-const SMALL_TILE = `<!doctype html><meta charset="utf-8"><style>${TILE_STYLE}
-  body { gap: 22px; }
+const SMALL_TILE = poster(
+  `body { gap: 22px; }
   img { width: 196px; height: 196px; margin-top: -14px; }
-  .wordmark { font: 500 46px/1 "IBM Plex Mono", monospace; letter-spacing: 0.02em; }
-</style><img src="${MASCOT}" alt=""><div class="wordmark">cl<span class="hot">e</span>nch</div>`
+  .wordmark { font-size: 46px; }`,
+  MASCOT + WORDMARK,
+)
 
-const MARQUEE_TILE = `<!doctype html><meta charset="utf-8"><style>${TILE_STYLE}
-  body { gap: 72px; }
+const MARQUEE_TILE = poster(
+  `body { gap: 72px; }
   img { width: 452px; height: 452px; margin-top: -30px; }
-  h1 { margin: 0; font: 400 118px/0.96 "Anton", sans-serif; text-transform: uppercase; }
-  h1 span { display: block; }
-</style><img src="${MASCOT}" alt=""><h1><span>Read it</span><span class="hot">yourself,</span><span>meat bag.</span></h1>`
-
-async function tile(context: BrowserContext, name: string, width: number, height: number, html: string): Promise<void> {
-  const page = await context.newPage()
-  await page.setViewportSize({ width, height })
-  await page.setContent(html)
-  await page.evaluate(() => document.fonts.ready)
-  await page.locator("img").evaluate((img: HTMLImageElement) => img.decode())
-  await page.screenshot({ path: join(here, `${name}.png`) })
-  await page.close()
-}
+  h1 { font-size: 118px; }`,
+  MASCOT + HEADLINE,
+)
 
 const work = mkdtempSync(join(tmpdir(), "clench-store-"))
 let context: BrowserContext | undefined
@@ -155,8 +130,8 @@ try {
   )
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"))
   await screenshots(context, worker)
-  await tile(context, "promo-small", 440, 280, SMALL_TILE)
-  await tile(context, "promo-marquee", 1400, 560, MARQUEE_TILE)
+  await renderPoster(context, join(here, "promo-small.png"), 440, 280, SMALL_TILE)
+  await renderPoster(context, join(here, "promo-marquee.png"), 1400, 560, MARQUEE_TILE)
   console.log(`wrote ${shots} and the promo tiles`)
 } finally {
   await context?.close()
