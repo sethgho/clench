@@ -299,6 +299,15 @@ async function landing(browser: Browser, site: string): Promise<void> {
     assert(licence.includes("The Anton Project Authors") && licence.includes("SIL OPEN FONT LICENSE"), licence.slice(0, 80))
   })
 
+  await check("landing: the Terminal card gives the install command, and the script it names is served", async () => {
+    const command = await page.locator("#install-command").innerText()
+    assert(command === "curl -fsSL https://clench.sethgholson.com/install.sh | sh", command)
+    const script = await page.evaluate(async () => (await fetch("install.sh")).text())
+    assert(script.startsWith("#!/bin/sh") && script.includes("SHA256SUMS"), script.slice(0, 80))
+    const downloads = await page.locator(".host a", { hasText: "download a build" }).getAttribute("href")
+    assert(downloads === "https://github.com/sethgho/clench/releases/latest", String(downloads))
+  })
+
   await check("landing: Read something now opens the reader", async () => {
     await page.getByRole("link", { name: "Read something now" }).first().click()
     await page.waitForURL(`${site}read/`)
