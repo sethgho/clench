@@ -308,6 +308,18 @@ async function landing(browser: Browser, site: string): Promise<void> {
     assert(downloads === "https://github.com/sethgho/clench/releases/latest", String(downloads))
   })
 
+  await check("landing: link previews get a 1200 × 630 picture at an absolute address, and it is served", async () => {
+    const image = await page.locator('meta[property="og:image"]').getAttribute("content")
+    assert(image === "https://clench.sethgholson.com/og.png", String(image))
+    const card = await page.locator('meta[name="twitter:card"]').getAttribute("content")
+    assert(card === "summary_large_image", String(card))
+    const size = await page.evaluate(async () => {
+      const picture = await createImageBitmap(await (await fetch("og.png")).blob())
+      return `${picture.width}x${picture.height}`
+    })
+    assert(size === "1200x630", size)
+  })
+
   await check("landing: the footer leads to the privacy page, which names the extension and the Limited Use policy", async () => {
     const privacy = await page.context().newPage()
     await privacy.goto(new URL(String(await page.locator(".closing a", { hasText: "Privacy" }).getAttribute("href")), site).href)

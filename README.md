@@ -78,6 +78,7 @@ older than 1.3.14 cannot run OpenTUI, and the scripts call the pinned one.
 | `bun run ext:e2e` | Build the extension and test it in Chromium with Playwright (runs in CI) |
 | `bun run ext:zip` | Build the extension and pack it for the Chrome Web Store |
 | `bun run ext:shots` | Make the store screenshots and promo tiles again (`apps/extension/store`) |
+| `bun run web:og` | Render the site's link preview picture, `apps/web/public/og.png`, again |
 | `bun run e2e` | Check `apps/web/dist` in the installed Google Chrome (`--url <site>` checks a deployed copy, `--shots <dir>` saves screenshots); needs network, not run in CI |
 | `bun run measure` | Play a few hundred words in a pseudo-terminal and compare wall time and frames with the engine's schedule |
 

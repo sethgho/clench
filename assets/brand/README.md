@@ -28,4 +28,8 @@ The extension's 128 px icon is the icon at 96 px with rounded corners and
 16 px of clear space on every side, which is how the Chrome Web Store asks
 for it.
 
+The promotional pictures (the store's promo tiles and the site's link
+preview, `apps/web/public/og.png`) share one poster, the mascot beside a
+few words on ink, in `apps/web/poster/poster.ts`.
+
 Colours: red `#D02519`, dark-ground red `#FF5442`, cream `#F8F0E0`, ink `#0B0B0C`.
