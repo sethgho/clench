@@ -4,5 +4,6 @@ dist/
 .DS_Store
 crates/clench-wasm/pkg/
 dist-e2e/
+apps/extension/*.zip
 
 .claude/worktrees/

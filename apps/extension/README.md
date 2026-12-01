@@ -73,7 +73,11 @@ other extensions' pages; on those the button shows a `!` badge.
 ```sh
 bun run ext:build        # production build into apps/extension/dist
 bun run ext:e2e          # builds apps/extension/dist-e2e and drives it in Chromium
+bun run ext:zip          # production build, packed as clench-chrome-<version>.zip
 ```
+
+The Chrome Web Store listing (its text, screenshots and how to publish) is in
+[`store/`](store/README.md).
 
 The browser test uses Playwright's Chromium (`./node_modules/.bin/playwright-core
 install chromium`) and Node 22.18 or newer. A test cannot click the toolbar

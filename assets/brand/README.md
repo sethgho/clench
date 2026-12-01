@@ -24,4 +24,8 @@ black.
 `apps/web/landing/art` also holds `teeth.svg`, cut from the icon, and
 `icon.svg`, the icon on its dark ground.
 
+The extension's 128 px icon is the icon at 96 px with rounded corners and
+16 px of clear space on every side, which is how the Chrome Web Store asks
+for it.
+
 Colours: red `#D02519`, dark-ground red `#FF5442`, cream `#F8F0E0`, ink `#0B0B0C`.
