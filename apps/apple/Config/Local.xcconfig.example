@@ -9,3 +9,10 @@ DEVELOPMENT_TEAM =
 // $(BUNDLE_ID_PREFIX).clench and $(BUNDLE_ID_PREFIX).clench.share, and the
 // App Group group.$(BUNDLE_ID_PREFIX).clench.
 BUNDLE_ID_PREFIX = com.example
+
+// Optional, for scripts/apple-archive.sh: an App Store Connect API key
+// (App Store Connect > Users and Access > Integrations), so uploads do not
+// need an account in Xcode. Put the downloaded AuthKey_<key ID>.p8 in
+// ~/.appstoreconnect/private_keys.
+// ASC_KEY_ID =
+// ASC_ISSUER_ID =
