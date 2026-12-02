@@ -2,8 +2,9 @@
 """Draws the clench mascot.
 
 Writes the master drawing (assets/brand/mascot.svg, copied into the Apple
-app's asset catalog) and the layers the landing page moves
-(apps/web/landing/art/mascot). Run it from anywhere:
+app's asset catalog), the layers the landing page moves
+(apps/web/landing/art/mascot) and two simpler drawings for icons
+(mascot-small.svg and mascot-tiny.svg). Run it from anywhere:
 
     python3 scripts/mascot.py
 
@@ -173,6 +174,66 @@ def layers():
     }
 
 
+def small_teeth(columns=3, gap=84, inset=30):
+    """Both rows of teeth for the small drawing: fewer and further apart, inside the same mouth."""
+    top = lambda x: -180 + 105 * (x / 362) ** 2
+    bottom = lambda x: 170 + 60 * (x / 362) ** 2
+    middle = lambda x: -4.9 + 71 * (x / 336) ** 2
+    width = (672 - gap * (columns - 1)) / columns
+    out = ""
+    for i in range(columns):
+        xs = [-336 + i * (width + gap) + width * k / 8 for k in range(9)]
+        for upper, lower in ((lambda x: top(x) + inset, lambda x: middle(x) - gap / 2), (lambda x: middle(x) + gap / 2, lambda x: bottom(x) - inset)):
+            pts = [(x, upper(x)) for x in xs] + [(x, lower(x)) for x in reversed(xs)]
+            out += '<path d="M' + " L".join(f"{x:.1f} {y:.1f}" for x, y in pts) + f' Z" fill="{CREAM}"/>'
+    return out
+
+
+def square_around(circles, pivot=(512, 640)):
+    """The view box of the smallest square that holds `circles` once the drawing is tilted about `pivot`."""
+    a = math.radians(TILT)
+    xs, ys = [], []
+    for x, y, r in circles:
+        dx, dy = x - pivot[0], y - pivot[1]
+        cx, cy = pivot[0] + dx * math.cos(a) - dy * math.sin(a), pivot[1] + dx * math.sin(a) + dy * math.cos(a)
+        xs += [cx - r, cx + r]
+        ys += [cy - r, cy + r]
+    side = max(max(xs) - min(xs), max(ys) - min(ys))
+    return f"{(min(xs) + max(xs) - side) / 2:.1f} {(min(ys) + max(ys) - side) / 2:.1f} {side:.1f} {side:.1f}"
+
+
+def small(p):
+    """The mascot for 48 px and below: flat colour, three folds, plain pupils, three teeth across and heavier lines."""
+    lobes = []
+    for x, y, r in LOBES:
+        near = x < 512
+        lobes.append((x + (-4 if near else -14), y, r * (NEAR_GROW if near else FAR_SHRINK)))
+    head = lobes + [FACE]
+    body = "".join(circle(c, 46, CREAM) for c in head) + "".join(circle(c) for c in head)
+    body += '<g transform="translate(-8 0)">' + "".join(taper(d, 66, 22) for d, _ in FOLDS[:3]) + "</g>"
+    for side, (x, y, k) in (("l", EYE_L), ("r", EYE_R)):
+        look = 16 if side == "l" else -16
+        body += (f'<g transform="translate({x} {y}) scale({k * 1.18})"><circle cx="0" cy="0" r="108" fill="{CREAM}" stroke="{INK}" stroke-width="38"/>'
+                 f'<circle cx="{look}" cy="14" r="46" fill="{INK}"/>{p["lid-" + side]}</g>')
+    s = FEATURE_SHIFT
+    body += wedge(214 + s, 396, 34, 446 + s, 484, 54) + wedge(810 + s - 16, 386, 31, 578 + s, 478, 50)
+    body += f'<g transform="translate(530 806) rotate(-3) scale(0.68 0.7)"><path d="{MOUTH_BACK}" fill="{INK}"/>{small_teeth()}</g>'
+    return svg(f'<g transform="rotate({TILT} 512 640)">{body}</g>', square_around([(x, y, r + 46) for x, y, r in head]))
+
+
+def tiny():
+    """The mascot at 16 px, drawn on the pixel grid: the head's outline, two folds, brows, eyes and one row of three teeth."""
+    k = 15.6 / 916
+    ox, oy = 8 - 512 * k, 0.5 - 104 * k
+    rects = lambda fill, *boxes: "".join(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}"/>' for x, y, w, h in boxes)
+    body = "".join(f'<circle cx="{ox + x * k:.2f}" cy="{oy + y * k:.2f}" r="{r * k:.2f}" fill="{RED}"/>' for x, y, r in LOBES + [FACE])
+    body += rects(CREAM, (5, 1, 1, 3), (10, 1, 1, 3))
+    body += f'<rect x="4" y="7" width="3" height="3" rx="1" fill="{CREAM}"/><rect x="9" y="7" width="3" height="3" rx="1" fill="{CREAM}"/>'
+    body += rects(INK, (6, 8, 1, 1), (9, 8, 1, 1), (2, 5, 3, 1), (4, 6, 3, 1), (11, 5, 3, 1), (9, 6, 3, 1), (4, 11, 8, 3))
+    body += rects(CREAM, (4, 12, 2, 2), (7, 12, 2, 2), (10, 12, 2, 2))
+    return svg(body, "0 0 16 16")
+
+
 def svg(body, box="0 0 1024 1024"):
     w, h = box.split()[2:]
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}" width="{w}" height="{h}">{body}</svg>\n'
@@ -199,11 +260,13 @@ def main():
     whole = master(p)
     (ROOT / "assets/brand/mascot.svg").write_text(whole)
     (ROOT / "apps/apple/Clench/Assets.xcassets/Mascot.imageset/mascot.svg").write_text(whole)
+    (ROOT / "assets/brand/mascot-small.svg").write_text(small(p))
+    (ROOT / "assets/brand/mascot-tiny.svg").write_text(tiny())
     art = ROOT / "apps/web/landing/art/mascot"
     art.mkdir(parents=True, exist_ok=True)
     for name, body in p.items():
         (art / f"{name}.svg").write_text(svg(body, BOXES.get(name, "0 0 1024 1024")))
-    print(f"wrote the master, the Apple asset and {len(p)} layers")
+    print(f"wrote the master, the Apple asset, the two icon drawings and {len(p)} layers")
 
 
 if __name__ == "__main__":

@@ -335,6 +335,15 @@ async function landing(browser: Browser, site: string): Promise<void> {
     assert(size === "1200x630", size)
   })
 
+  await check("landing: the tab icon is the mascot's face at 16, 32 and 48 px, each served at the size it states", async () => {
+    const icons = await page.evaluate(() => Promise.all([...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')].map(async (link) => {
+      const picture = await createImageBitmap(await (await fetch(link.href)).blob())
+      return `${link.getAttribute("href")} ${link.sizes.value} ${picture.width}x${picture.height}`
+    })))
+    const expected = [16, 32, 48].map((n) => `./icons/face-${n}.png ${n}x${n} ${n}x${n}`)
+    assert(icons.join(", ") === expected.join(", "), icons.join(", "))
+  })
+
   await check("landing: the footer leads to the privacy page, which names the extension and the Limited Use policy", async () => {
     const privacy = await page.context().newPage()
     await privacy.goto(new URL(String(await page.locator(".closing a", { hasText: "Privacy" }).getAttribute("href")), site).href)

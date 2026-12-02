@@ -46,7 +46,7 @@ For a later version, raise the version (`bun run version:set`), run
 - **Icon.** "The actual icon size should be 96x96 (for square icons); an
   additional 16 pixels per side should be transparent padding, adding up to
   128x128 total image size." `public/icons/icon-128.png` is drawn that way;
-  the 32 and 48 px icons fill their squares.
+  the 16, 32 and 48 px icons fill their squares.
   ([Supplying Images](https://developer.chrome.com/docs/webstore/images))
 - **Summary.** The manifest's description is "no more than 132 characters".
   ([Manifest: description](https://developer.chrome.com/docs/extensions/reference/manifest/description))

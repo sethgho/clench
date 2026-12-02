@@ -17,6 +17,7 @@
     "dev:web": "test -f crates/clench-wasm/pkg/clench_bg.wasm || sh scripts/build-wasm.sh; vite apps/web",
     "e2e": "node apps/web/e2e/check.ts",
     "web:og": "node apps/web/poster/og.ts",
+    "icons": "python3 scripts/mascot.py && node scripts/icons.mts",
     "ext:build": "sh scripts/build-wasm.sh && vite build apps/extension",
     "ext:build:e2e": "test -f crates/clench-wasm/pkg/clench_bg.wasm || sh scripts/build-wasm.sh; vite build apps/extension --mode e2e",
     "ext:e2e": "bun run ext:build:e2e && node apps/extension/e2e/check.ts",
