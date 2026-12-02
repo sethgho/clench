@@ -308,6 +308,12 @@ async function landing(browser: Browser, site: string): Promise<void> {
     assert(downloads === "https://github.com/sethgho/clench/releases/latest", String(downloads))
   })
 
+  await check("landing: the iPhone and Mac card links to the issue where people ask for the TestFlight beta", async () => {
+    const card = page.locator(".host", { has: page.getByRole("heading", { name: "iPhone and Mac" }) })
+    const beta = await card.getByRole("link", { name: "Ask for the TestFlight beta" }).getAttribute("href")
+    assert(beta === "https://github.com/sethgho/clench/issues/9", String(beta))
+  })
+
   await check("landing: link previews get a 1200 × 630 picture at an absolute address, and it is served", async () => {
     const image = await page.locator('meta[property="og:image"]').getAttribute("content")
     assert(image === "https://clench.sethgholson.com/og.png", String(image))
