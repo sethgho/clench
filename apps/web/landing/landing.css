@@ -124,12 +124,27 @@ ul.display { margin-top: 12px; font-size: clamp(48px, 8vw, 116px); line-height: 
 .reasons { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px; font-size: 19px; }
 
 /* Hosts */
-.hosts { margin-top: clamp(28px, 4vw, 56px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 28px; }
-.host { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 3px solid var(--hot); }
-.host h3 { font-family: var(--poster); font-weight: 400; font-size: 30px; line-height: 1; text-transform: uppercase; }
-.host p { font-size: 16px; color: var(--dim); }
-.host .mono { font-size: 13px; color: var(--cream); }
+.hosts { margin-top: clamp(28px, 4vw, 56px); display: flex; flex-direction: column; }
+.host { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(0, 460px); column-gap: clamp(18px, 3vw, 40px); row-gap: 16px; align-items: center; padding: 22px 0; border-top: 3px solid var(--hot); }
+.host .glyph { width: 56px; height: 56px; fill: none; stroke: var(--cream); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.host .glyph .pivot { stroke: var(--hot); }
+.host .about { display: flex; flex-direction: column; gap: 6px; }
+.host h3 { font-family: var(--poster); font-weight: 400; font-size: 34px; line-height: 1; text-transform: uppercase; }
+.host p { font-size: 16px; color: var(--dim); text-wrap: balance; }
+.host .about .mono { color: var(--dim); }
+.host .get-it { display: flex; flex-direction: column; gap: 8px; }
+.host .get-it .mono { color: var(--cream); }
+.host .mono { font-size: 13px; }
 .host .mono a { text-decoration: underline; text-underline-offset: 3px; }
+.get { min-height: 60px; padding: 10px 20px; border-radius: 14px; border: 2px solid var(--cream); display: flex; flex-direction: column; justify-content: center; font-size: 19px; font-weight: 600; line-height: 1.2; color: var(--cream); }
+.get span { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+a.get:hover { background: var(--cream); color: var(--ink); }
+a.get:hover span { color: var(--mute-on-cream); }
+.host p.get.soon { border-style: dashed; border-color: var(--mute-on-cream); font-size: 19px; color: var(--dim); }
+@media (max-width: 900px) {
+  .host { grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
+  .host .get-it { grid-column: 1 / -1; }
+}
 
 /* Privacy page */
 .prose { max-width: 44rem; padding: clamp(32px, 6vw, 80px) 0 clamp(64px, 9vw, 128px); }
