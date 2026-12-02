@@ -1,6 +1,6 @@
 {
   "name": "clench",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Speed-read any link yourself, one word at a time.",
   "private": true,
   "type": "module",
