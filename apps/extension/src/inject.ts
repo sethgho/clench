@@ -24,7 +24,8 @@ export function toggleOverlay(readerUrl: string, closeKey: { code: string; shift
   const shadow = host.attachShadow({ mode: "closed" })
   const frame = document.createElement("iframe")
   frame.setAttribute("title", "clench reader")
-  frame.setAttribute("style", "position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; margin: 0; padding: 0; color-scheme: normal; background: transparent;")
+  // Percentages, not vw and vh: those include the page's scrollbars, which are drawn over the frame.
+  frame.setAttribute("style", "position: fixed; inset: 0; width: 100%; height: 100%; border: 0; margin: 0; padding: 0; color-scheme: normal; background: transparent;")
   frame.src = readerUrl
   shadow.appendChild(frame)
 

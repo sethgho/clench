@@ -40,11 +40,21 @@ const SPA = `<!doctype html><html><head><meta charset="utf-8"><title>Rendered la
   }, 50)
 </script></body></html>`
 
+/** A page whose scrollbars take room in the window, as they do wherever scrollbars are always shown. */
+const SCROLLBARS = `<!doctype html><html><head><meta charset="utf-8"><title>Scrollbars</title>
+<style>html::-webkit-scrollbar { width: 16px; height: 16px; }</style></head>
+<body><article><h1>Clocks and crystals</h1>${ARTICLE.map((text) => `<p>${text}</p>`).join("")}</article>
+<div style="width:3000px;height:4000px"></div></body></html>`
+
 function serve(): Promise<{ server: Server; origin: string }> {
   const server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname
     if (path === "/spa.html") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(SPA)
+      return
+    }
+    if (path === "/scrollbars.html") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(SCROLLBARS)
       return
     }
     const match = /^\/fixture\/([\w.-]+\.html)$/.exec(path)
@@ -122,6 +132,8 @@ async function main(): Promise<void> {
     context = await chromium.launchPersistentContext(profile, {
       channel: "chromium",
       headless: true,
+      // Playwright hides scrollbars in headless Chromium; the pages people read have them.
+      ignoreDefaultArgs: ["--hide-scrollbars"],
       args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
     })
     const worker: Worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"))
@@ -211,6 +223,23 @@ async function main(): Promise<void> {
       await trigger()
       await page.waitForFunction((n) => document.documentElement.children.length === n, before)
       await page.close()
+    })
+
+    await check("the reader fits inside the page's scrollbars", async () => {
+      const page = await open("/scrollbars.html")
+      const room = await page.evaluate(() => ({
+        width: document.documentElement.clientWidth,
+        height: document.documentElement.clientHeight,
+        window: [window.innerWidth, window.innerHeight],
+      }))
+      assert(room.width < room.window[0]! && room.height < room.window[1]!, `the page's scrollbars take no room: ${JSON.stringify(room)}`)
+      await trigger()
+      const frame = await readerFrame(page)
+      await frame.waitForSelector(".cr-title")
+      const size = await frame.evaluate(() => [window.innerWidth, window.innerHeight])
+      assert(size[0] === room.width && size[1] === room.height, `reader is ${size.join(" × ")} in a page with ${room.width} × ${room.height} clear of its scrollbars`)
+      await page.close()
+      return `${size.join(" × ")} in a ${room.window.join(" × ")} window`
     })
 
     await check("a saved article page reads from its first sentence", async () => {
