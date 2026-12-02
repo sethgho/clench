@@ -308,10 +308,19 @@ async function landing(browser: Browser, site: string): Promise<void> {
     assert(downloads === "https://github.com/sethgho/clench/releases/latest", String(downloads))
   })
 
-  await check("landing: the iPhone and Mac card links to the issue where people ask for the TestFlight beta", async () => {
-    const card = page.locator(".host", { has: page.getByRole("heading", { name: "iPhone and Mac" }) })
-    const beta = await card.getByRole("link", { name: "Ask for the TestFlight beta" }).getAttribute("href")
-    assert(beta === "https://github.com/sethgho/clench/issues/9", String(beta))
+  await check("landing: every host is listed with one way to get it, and the stores that are not open yet say so without a link", async () => {
+    const host = (name: string) => page.locator(".host", { has: page.getByRole("heading", { name, exact: true }) })
+    const names = await page.locator(".host h3").allInnerTexts()
+    assert(names.join(", ").toLowerCase() === "terminal, web, chrome, iphone, mac", names.join(", "))
+    const reader = await host("Web").getByRole("link", { name: "Open the reader" }).getAttribute("href")
+    assert(reader === "read/", String(reader))
+    for (const name of ["iPhone", "Mac"]) {
+      const beta = await host(name).getByRole("link", { name: "Ask for access" }).getAttribute("href")
+      assert(beta === "https://github.com/sethgho/clench/issues/9", `${name}: ${String(beta)}`)
+    }
+    const chrome = host("Chrome")
+    assert(/Chrome Web Store\s*Coming soon/i.test(await chrome.locator(".get").innerText()), await chrome.locator(".get").innerText())
+    assert((await chrome.getByRole("link").count()) === 0, "the Chrome entry has a link before the extension is published")
   })
 
   await check("landing: link previews get a 1200 × 630 picture at an absolute address, and it is served", async () => {
