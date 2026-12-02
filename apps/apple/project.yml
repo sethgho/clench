@@ -17,7 +17,7 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.1.1"
     # Local builds keep "1" so incremental builds do not churn; releases pass
     # CURRENT_PROJECT_VERSION=$(scripts/apple-build-number.sh) and
     # CLENCH_GIT_COMMIT=<short sha> to xcodebuild (scripts/apple-archive.sh).

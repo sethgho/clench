@@ -1,6 +1,6 @@
 {
   "name": "@clench/web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The clench web reader: a static page that runs the engine in the browser.",
   "private": true,
   "type": "module",

@@ -39,7 +39,7 @@ test("set rewrites every copy and check passes afterwards", () => {
 test("check reports a disagreeing copy and set rejects a suffix", () => {
   const dir = copyOfRepoMetadata()
   const path = join(dir, "apps/web/package.json")
-  writeFileSync(path, readFileSync(path, "utf8").replace('"version": "0.1.0"', '"version": "0.0.9"'))
+  writeFileSync(path, readFileSync(path, "utf8").replace(/"version": "[^"]+"/, '"version": "0.0.9"'))
   expect(check(dir).join("\n")).toContain("apps/web/package.json: 0.0.9")
   expect(() => setVersion(dir, "1.0.0-rc.1")).toThrow()
 })
