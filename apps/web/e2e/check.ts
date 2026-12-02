@@ -314,10 +314,10 @@ async function landing(browser: Browser, site: string): Promise<void> {
     assert(names.join(", ").toLowerCase() === "terminal, web, chrome, iphone, mac", names.join(", "))
     const reader = await host("Web").getByRole("link", { name: "Open the reader" }).getAttribute("href")
     assert(reader === "read/", String(reader))
-    const iphone = await host("iPhone").getByRole("link", { name: "Join the beta" }).getAttribute("href")
-    assert(/^https:\/\/testflight\.apple\.com\/join\/\w+$/.test(String(iphone)), String(iphone))
-    const mac = await host("Mac").getByRole("link", { name: "Ask for access" }).getAttribute("href")
-    assert(mac === "https://github.com/sethgho/clench/issues/9", String(mac))
+    for (const name of ["iPhone", "Mac"]) {
+      const beta = await host(name).getByRole("link", { name: "Join the beta" }).getAttribute("href")
+      assert(/^https:\/\/testflight\.apple\.com\/join\/\w+$/.test(String(beta)), `${name}: ${String(beta)}`)
+    }
     const chrome = host("Chrome")
     assert(/Chrome Web Store\s*Coming soon/i.test(await chrome.locator(".get").innerText()), await chrome.locator(".get").innerText())
     assert((await chrome.getByRole("link").count()) === 0, "the Chrome entry has a link before the extension is published")
