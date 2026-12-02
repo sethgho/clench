@@ -25,7 +25,7 @@ export const EXTENSION_PAGES_CSP = "script-src 'self' 'wasm-unsafe-eval'; object
  * `activeTab`; it is never shipped.
  */
 export function buildManifest(version: string, mode: ManifestMode = "production"): Manifest {
-  const icons = { "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }
+  const icons = { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }
   return {
     manifest_version: 3,
     name: "clench",

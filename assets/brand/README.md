@@ -4,6 +4,9 @@ Vector sources for the icon and mascot. The PNGs in the app icon set, the web
 reader's `public/icons` and the extension's `public/icons` are rendered from
 these.
 
+The apps and the installed web reader use the icon. Browser tabs and the
+Chrome extension use the mascot's face, which reads better at toolbar size.
+
 | File | Use |
 |---|---|
 | `icon.svg` | The icon: clenched teeth, one red pivot tooth, the reader's guide marks |
@@ -12,6 +15,8 @@ these.
 | `icon-small.svg` | Simplified drawing for 48 px and below (four teeth, no guide marks) |
 | `icon-maskable.svg` | The icon inside the maskable safe zone, for the web manifest |
 | `mascot.svg` | The mascot: a brain with a face, turned a little and lit from the upper left. Written by `scripts/mascot.py`; do not edit it by hand |
+| `mascot-small.svg` | The mascot for 32 and 48 px: flat colour, three folds, plain pupils, three teeth across. Written by `scripts/mascot.py` |
+| `mascot-tiny.svg` | The mascot for 16 px, drawn on the pixel grid. Written by `scripts/mascot.py` |
 
 `python3 scripts/mascot.py` draws the mascot and writes three things: the
 master here, the copy in the Apple app's asset catalog, and the layers the
@@ -24,7 +29,10 @@ black.
 `apps/web/landing/art` also holds `teeth.svg`, cut from the icon, and
 `icon.svg`, the icon on its dark ground.
 
-The extension's 128 px icon is the icon at 96 px with rounded corners and
+`bun run icons` draws the mascot and renders its face for tabs
+(`apps/web/public/icons/face-*.png`) and for the extension
+(`apps/extension/public/icons`): the tiny drawing at 16 px, the small one at
+32 and 48 px. The extension's 128 px icon is the full mascot at 96 px with
 16 px of clear space on every side, which is how the Chrome Web Store asks
 for it.
 
