@@ -9,6 +9,9 @@
 # export is written locally instead. Output goes to apps/apple/build/<platform>/
 # (gitignored). The team ID is read from apps/apple/Config/Local.xcconfig, which
 # is never committed, and ExportOptions.plist is generated there at run time.
+# If that file also sets ASC_KEY_ID and ASC_ISSUER_ID, the App Store Connect
+# API key ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8 (or
+# $ASC_KEY_PATH) is used instead of an account in Xcode.
 set -eu
 
 usage() {
@@ -41,11 +44,28 @@ out="$apple/build/$platform"
     echo "apple-archive: $local_config not found. Copy Local.xcconfig.example and set DEVELOPMENT_TEAM and BUNDLE_ID_PREFIX." >&2
     exit 1
 }
-team=$(sed -n 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*\([A-Za-z0-9]*\).*/\1/p' "$local_config" | tail -n 1)
+# The value of a setting in Local.xcconfig, or nothing.
+setting() {
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\\([A-Za-z0-9-]*\\).*/\\1/p" "$local_config" | tail -n 1
+}
+team=$(setting DEVELOPMENT_TEAM)
 [ -n "$team" ] || {
     echo "apple-archive: DEVELOPMENT_TEAM is empty in Local.xcconfig." >&2
     exit 1
 }
+# With an App Store Connect API key named in Local.xcconfig, xcodebuild signs
+# in with it. Without one it uses the account in Xcode's settings.
+key_id=$(setting ASC_KEY_ID)
+issuer=$(setting ASC_ISSUER_ID)
+set --
+if [ -n "$key_id" ] && [ -n "$issuer" ]; then
+    key="${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$key_id.p8}"
+    [ -f "$key" ] || {
+        echo "apple-archive: no API key file at $key" >&2
+        exit 1
+    }
+    set -- -authenticationKeyPath "$key" -authenticationKeyID "$key_id" -authenticationKeyIssuerID "$issuer"
+fi
 xcframework="$apple/ClenchKit/Artifacts/ClenchCore.xcframework"
 [ -d "$xcframework" ] || {
     echo "apple-archive: engine not built. Run: bun run apple:xcframework" >&2
@@ -104,6 +124,7 @@ xcodebuild archive \
     -archivePath "$out/Clench.xcarchive" \
     -derivedDataPath "$out/DerivedData" \
     -allowProvisioningUpdates \
+    "$@" \
     CURRENT_PROJECT_VERSION="$build_number" \
     CLENCH_GIT_COMMIT="$commit"
 
@@ -113,6 +134,7 @@ PATH="/usr/bin:/bin:$PATH" xcodebuild -exportArchive \
     -archivePath "$out/Clench.xcarchive" \
     -exportOptionsPlist "$out/ExportOptions.plist" \
     -exportPath "$out/export" \
-    -allowProvisioningUpdates
+    -allowProvisioningUpdates \
+    "$@"
 
 echo "apple-archive: archive at $out/Clench.xcarchive"
