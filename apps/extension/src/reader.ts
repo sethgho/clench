@@ -46,7 +46,7 @@ function store(next: Preferences): void {
   void savePreferences(area, next)
 }
 
-async function open(html: string, url: string): Promise<void> {
+async function open(bytes: Uint8Array, contentType: string, url: string): Promise<void> {
   try {
     await loadEngine(chrome.runtime.getURL(new URL(wasmUrl, location.href).pathname))
   } catch (error) {
@@ -55,7 +55,7 @@ async function open(html: string, url: string): Promise<void> {
   }
   let doc: Document
   try {
-    doc = extractWith(extract, new TextEncoder().encode(html), HTML_CONTENT_TYPE, url)
+    doc = extractWith(extract, bytes, contentType, url)
   } catch (error) {
     const crashed = isEngineCrash(error)
     notice(`Could not read this page: ${error instanceof ExtractError ? error.message : messageOf(error)}${crashed ? " Reload the page to try again." : ""}`)
@@ -82,7 +82,11 @@ async function open(html: string, url: string): Promise<void> {
 
 window.addEventListener("message", (event) => {
   if (event.source !== window.parent || !isToReader(event.data)) return
-  void open(event.data.html, event.data.url)
+  const message = event.data
+  if (message.type === "clench:doc") void open(new TextEncoder().encode(message.html), HTML_CONTENT_TYPE, message.url)
+  else if (message.type === "clench:file") void open(new Uint8Array(message.bytes), message.contentType, message.url)
+  else if (message.type === "clench:fetching") notice("Getting this PDF from its address …")
+  else notice(`Could not read this PDF: ${message.reason}`)
 })
 
 // Settings changed in another tab's reader apply here too.

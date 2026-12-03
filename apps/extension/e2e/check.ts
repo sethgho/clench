@@ -47,8 +47,15 @@ const SCROLLBARS = `<!doctype html><html><head><meta charset="utf-8"><title>Scro
 <div style="width:3000px;height:4000px"></div></body></html>`
 
 function serve(): Promise<{ server: Server; origin: string }> {
+  let goneAsked = 0
   const server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname
+    // A PDF the site serves once and refuses afterwards, as an expired download link does.
+    if (path === "/gone.pdf") {
+      if (goneAsked++ === 0) res.writeHead(200, { "content-type": "application/pdf", "cache-control": "no-store" }).end(readFileSync(join(root, "fixtures/attention.pdf")))
+      else res.writeHead(404).end()
+      return
+    }
     if (path === "/spa.html") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(SPA)
       return
@@ -57,13 +64,13 @@ function serve(): Promise<{ server: Server; origin: string }> {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(SCROLLBARS)
       return
     }
-    const match = /^\/fixture\/([\w.-]+\.html)$/.exec(path)
+    const match = /^\/fixture\/([\w.-]+\.(html|pdf))$/.exec(path)
     if (!match?.[1]) {
       res.writeHead(404).end()
       return
     }
     try {
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(join(root, "fixtures", match[1])))
+      res.writeHead(200, { "content-type": match[2] === "pdf" ? "application/pdf" : "text/html; charset=utf-8" }).end(readFileSync(join(root, "fixtures", match[1])))
     } catch {
       res.writeHead(404).end()
     }
@@ -94,10 +101,13 @@ async function check(name: string, fn: () => Promise<string | void>): Promise<vo
   }
 }
 
+// Chrome's PDF viewer is an extension page too, so the scheme alone does not pick out the reader.
+const isReader = (frame: Frame): boolean => frame.url().startsWith("chrome-extension://") && frame.url().endsWith("/reader.html")
+
 async function readerFrame(page: Page): Promise<Frame> {
   const deadline = Date.now() + 10_000
   while (Date.now() < deadline) {
-    const frame = page.frames().find((f) => f.url().startsWith("chrome-extension://") && f.url().endsWith("/reader.html"))
+    const frame = page.frames().find(isReader)
     if (frame) return frame
     await page.waitForTimeout(50)
   }
@@ -109,7 +119,7 @@ async function readerFrame(page: Page): Promise<Frame> {
 async function readerFrameGone(page: Page): Promise<void> {
   const deadline = Date.now() + 10_000
   while (Date.now() < deadline) {
-    if (page.frames().every((f) => !f.url().startsWith("chrome-extension://"))) return
+    if (!page.frames().some(isReader)) return
     await page.waitForTimeout(25)
   }
   throw new Error("reader frame still present")
@@ -158,6 +168,19 @@ async function main(): Promise<void> {
       const page = await context!.newPage()
       await page.goto(`${origin}${path}`)
       await page.bringToFront()
+      return page
+    }
+    // Opens a PDF and waits, as a person does, until Chrome's viewer has drawn it: the viewer takes the keyboard when it starts.
+    const openPdf = async (path: string): Promise<Page> => {
+      const page = await open(path)
+      const deadline = Date.now() + 10_000
+      while (Date.now() < deadline) {
+        const viewer = page.frames().find((f) => f.url().startsWith("chrome-extension://") && !isReader(f))
+        const drawn = page.frames().some((f) => f !== page.mainFrame() && f.url() === page.url())
+        if (viewer && drawn && (await viewer.evaluate(() => document.readyState === "complete").catch(() => false))) break
+        await page.waitForTimeout(50)
+      }
+      await page.waitForTimeout(500)
       return page
     }
     const trigger = (): Promise<void> => worker.evaluate(() => (globalThis as unknown as { clenchOpenActiveTab(): Promise<void> }).clenchOpenActiveTab())
@@ -402,7 +425,38 @@ async function main(): Promise<void> {
       await page.close()
     })
 
-    await check("the extension and its reader make no network requests", async () => {
+    await check("a PDF tab is read from the file's bytes, since the tab's markup holds none of its text", async () => {
+      const page = await openPdf("/fixture/attention.pdf")
+      const shell = await page.evaluate(() => ({ type: document.contentType, text: document.body.innerText.trim() }))
+      assert(shell.type === "application/pdf" && shell.text === "", JSON.stringify(shell))
+      await trigger()
+      const frame = await readerFrame(page)
+      await frame.waitForSelector(".cr-title")
+      const title = await frame.textContent(".cr-title")
+      assert(title === "Attention Is All You Need", `title was ${JSON.stringify(title)}`)
+      await shot(page, "pdf-capture")
+      await page.keyboard.press("Enter")
+      const word = await firstWord(frame)
+      await page.keyboard.press("Escape")
+      await readerFrameGone(page)
+      await page.close()
+      return `first word ${word}`
+    })
+
+    await check("a PDF the site will not serve a second time says so", async () => {
+      const page = await openPdf("/gone.pdf")
+      await trigger()
+      const frame = await readerFrame(page)
+      await frame.waitForSelector(".notice")
+      await frame.waitForFunction(() => /Could not read/.test(document.querySelector(".notice")?.textContent ?? ""))
+      const text = squash((await frame.textContent(".notice p")) ?? "")
+      assert(text === "could not read this pdf: the site answered 404 when asked for the file again.", text)
+      await page.keyboard.press("Escape")
+      await readerFrameGone(page)
+      await page.close()
+    })
+
+    await check("the extension's worker and reader page make no network requests", async () => {
       assert(foreign.length === 0, `requests outside the extension: ${foreign.join(", ")}`)
     })
 

@@ -3,9 +3,9 @@
 Reads the page you are looking at, one word at a time. It works on the page as
 your browser has already rendered it, so JavaScript-rendered pages, pages you
 are logged in to and sites that refuse non-browser requests work the same as
-any other. Nothing is fetched and nothing leaves your machine: there is no
-server, no remote code, no analytics and no AI. The text is the author's,
-never rewritten.
+any other. PDFs open in a tab are read too. Nothing leaves your machine:
+there is no server, no remote code, no analytics and no AI. The text is the
+author's, never rewritten.
 
 ## Install (unpacked)
 
@@ -56,11 +56,14 @@ other extensions' pages; on those the button shows a `!` badge.
 
 - `src/background.ts` handles the button and shortcut, and runs `toggleOverlay`
   (`src/inject.ts`) in the tab with `chrome.scripting.executeScript`.
-- That function copies `document.documentElement.outerHTML`, then adds a
+- That function copies `document.documentElement.outerHTML`. A PDF tab's
+  document is only Chrome's viewer, so there it fetches the file again from
+  the tab's own address (`cache: "force-cache"`, so the browser's copy
+  answers when there is one) and takes the bytes. It then adds a
   full-viewport iframe inside a closed shadow root, so page styles cannot
   reach the reader. The iframe is the extension page `reader.html`.
-- `reader.html` receives the HTML by `postMessage`, calls the engine's
-  `extract(bytes, "text/html; charset=utf-8", pageUrl)` and mounts
+- `reader.html` receives the HTML or the PDF's bytes by `postMessage`, calls
+  the engine's `extract(bytes, contentType, pageUrl)` and mounts
   `@clench/reader-web`. All extraction logic is in Rust; the TypeScript never
   touches the text.
 - The WebAssembly engine ships in the package and is loaded with
@@ -87,6 +90,12 @@ That build is never shipped; a unit test checks the real manifest.
 
 ## Known limits
 
+- A PDF is read only when its address serves it again: a local `file://` PDF,
+  one made by submitting a form or one behind an expired link is refused
+  with a message. PDFs over 32 MB and scanned PDFs without a text layer are
+  refused too.
+- Opening the reader while Chrome's PDF viewer is still starting can leave
+  the keyboard with the viewer; click the reader or open it again.
 - A page whose Content-Security-Policy forbids framing other origins
   (`frame-src` or `default-src`) can block the reader frame.
 - Only the whole page is read; selection-only reading and a context-menu item

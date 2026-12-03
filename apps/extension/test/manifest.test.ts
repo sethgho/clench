@@ -45,6 +45,17 @@ describe("overlay protocol", () => {
     expect(isToReader({ type: "clench:doc", html: "<p>x</p>" })).toBe(false)
   })
 
+  test("a file message needs its bytes, content type and url; a failure needs its reason", () => {
+    const bytes = new ArrayBuffer(4)
+    expect(isToReader({ type: "clench:file", bytes, contentType: "application/pdf", url: "https://a.b/x.pdf" })).toBe(true)
+    expect(isToReader({ type: "clench:file", bytes: [1, 2], contentType: "application/pdf", url: "https://a.b/x.pdf" })).toBe(false)
+    expect(isToReader({ type: "clench:file", bytes, url: "https://a.b/x.pdf" })).toBe(false)
+    expect(isToReader({ type: "clench:fetching" })).toBe(true)
+    expect(isToReader({ type: "clench:failed", reason: "the file is larger than 32 MB." })).toBe(true)
+    expect(isToReader({ type: "clench:failed" })).toBe(false)
+    expect(isToReader({ type: "clench:other" })).toBe(false)
+  })
+
   test("page HTML is declared as UTF-8", () => {
     expect(HTML_CONTENT_TYPE).toContain("charset=utf-8")
   })
