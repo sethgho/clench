@@ -346,7 +346,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clench-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "clench-core",
@@ -357,7 +357,7 @@ dependencies = [
 
 [[package]]
 name = "clench-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -366,7 +366,7 @@ dependencies = [
 
 [[package]]
 name = "clench-extract"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clench-core",
  "dom_smoothie",
@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "clench-ffi"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clench-core",
  "clench-extract",
@@ -389,7 +389,7 @@ dependencies = [
 
 [[package]]
 name = "clench-wasm"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clench-core",
  "clench-extract",

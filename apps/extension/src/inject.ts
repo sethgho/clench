@@ -2,8 +2,12 @@
  * Runs inside the tab (via `chrome.scripting.executeScript({ func })`), so it
  * must not reference anything outside its own body: no imports, no closures.
  * Opens the reader over the page, or removes it when it is already open.
+ *
+ * A PDF tab's document is only the viewer's shell, so there the file is
+ * fetched again from the tab's own address (the browser's cache answers when
+ * it can) and its bytes are handed over instead of the markup.
  */
-export function toggleOverlay(readerUrl: string, closeKey: { code: string; shift: boolean; ctrl: boolean; alt: boolean; meta: boolean }): void {
+export function toggleOverlay(readerUrl: string, closeKey: { code: string; shift: boolean; ctrl: boolean; alt: boolean; meta: boolean }, maxBytes: number): void {
   const KEY = "__clenchOverlayClose"
   const registry = globalThis as unknown as Record<string, unknown>
   const existing = registry[KEY]
@@ -12,8 +16,25 @@ export function toggleOverlay(readerUrl: string, closeKey: { code: string; shift
     return
   }
 
-  const html = document.documentElement.outerHTML
   const pageUrl = location.href
+  const fetching = new AbortController()
+  let settled = false
+  const source: Promise<{ message: Record<string, unknown>; transfer: Transferable[] }> =
+    document.contentType === "application/pdf"
+      ? fetch(pageUrl, { cache: "force-cache", signal: fetching.signal })
+          .then(async (response) => {
+            if (!response.ok) return { message: { type: "clench:failed", reason: `the site answered ${response.status} when asked for the file again.` }, transfer: [] }
+            const tooLarge = { message: { type: "clench:failed", reason: `the file is larger than ${Math.round(maxBytes / 1048576)} MB.` }, transfer: [] }
+            if (Number(response.headers.get("content-length")) > maxBytes) return tooLarge
+            const bytes = await response.arrayBuffer()
+            if (bytes.byteLength > maxBytes) return tooLarge
+            return { message: { type: "clench:file", bytes, contentType: "application/pdf", url: pageUrl }, transfer: [bytes] }
+          })
+          .catch(() => ({ message: { type: "clench:failed", reason: "the file could not be fetched again from its address." }, transfer: [] }))
+      : Promise.resolve({ message: { type: "clench:doc", html: document.documentElement.outerHTML, url: pageUrl }, transfer: [] })
+  void source.then(() => {
+    settled = true
+  })
   const readerOrigin = new URL(readerUrl).origin
   const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   const scrollX = window.scrollX
@@ -34,8 +55,13 @@ export function toggleOverlay(readerUrl: string, closeKey: { code: string; shift
     const data: unknown = event.data
     if (typeof data !== "object" || data === null || !("type" in data)) return
     if (data.type === "clench:ready") {
-      frame.contentWindow?.postMessage({ type: "clench:doc", html, url: pageUrl }, readerOrigin)
+      if (!settled) frame.contentWindow?.postMessage({ type: "clench:fetching" }, readerOrigin)
       frame.focus()
+      void source.then(({ message, transfer }) => {
+        frame.contentWindow?.postMessage(message, readerOrigin, transfer)
+        // Again, because a PDF viewer that was still starting takes the keyboard for itself.
+        if (host.isConnected) frame.focus()
+      })
     } else if (data.type === "clench:close") {
       close()
     }
@@ -53,6 +79,7 @@ export function toggleOverlay(readerUrl: string, closeKey: { code: string; shift
   }
 
   function close(): void {
+    fetching.abort()
     window.removeEventListener("message", onMessage)
     window.removeEventListener("keydown", onKeyDown, true)
     host.remove()

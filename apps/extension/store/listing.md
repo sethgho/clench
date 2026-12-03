@@ -23,7 +23,7 @@ Don't have an AI summarize everything: read the post yourself. Clench shows the 
 
 HOW IT WORKS
 
-• Press the clench button, or Alt+Shift+R, on any web page. A card shows the title, how long the piece is, its sections, and how many minutes it will take at your speed.
+• Press the clench button, or Alt+Shift+R, on any web page or PDF. A card shows the title, how long the piece is, its sections, and how many minutes it will take at your speed.
 • Hold Space to read. Let go and it stops, and the sentence you were in appears with your word marked, so you never lose your place.
 • Scroll or press the up and down arrows to change speed, from 100 to 1,500 words a minute. The left and right arrows step by sentence.
 • A map down the edge shows the shape of the article. Point at it to see the section, click to go there.
@@ -35,7 +35,7 @@ WHAT IT WILL NOT DO
 
 • Summarize. There is no AI anywhere in it.
 • Rewrite. The words are the author's, in the author's order. Code blocks and tables cannot be read a word at a time, so they are left out, and the card tells you so before you start.
-• Phone home. The extension makes no network requests. There is no server, no account, no analytics and no ads.
+• Phone home. There is no server, no account, no analytics and no ads. Everything happens in your browser. The only request it ever makes is to the site you are on, for a PDF you have open there.
 
 PRIVATE BY CONSTRUCTION
 
@@ -92,7 +92,7 @@ Gives the extension access to the current tab only at the moment the user presse
 **scripting**
 
 ```
-Used once per press of the button, with chrome.scripting.executeScript, to run a function that is packaged in the extension. The function copies the page's HTML and adds the reader, an extension page in an iframe, over the page. Pressing the button again or Esc removes it. No remote code is run.
+Used once per press of the button, with chrome.scripting.executeScript, to run a function that is packaged in the extension. The function copies the page's HTML and adds the reader, an extension page in an iframe, over the page. When the tab is a PDF, whose text is not in the page's HTML, the function fetches the PDF again from the tab's own address instead. Pressing the button again or Esc removes it. No remote code is run.
 ```
 
 **storage**
@@ -111,7 +111,8 @@ is `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; base-uri 'none'`.
 
 Tick **Website content** and nothing else. The extension reads the text of
 the page the user asks it to read. It handles that text in the browser and
-neither stores nor transmits it.
+neither stores nor transmits it. (For a PDF it downloads the file again from
+the site the tab is on; nothing is sent to anyone else.)
 
 Tick all three certifications: no sale or transfer of user data to third
 parties, no use or transfer for purposes unrelated to the single purpose,
@@ -132,5 +133,5 @@ https://clench.sethgholson.com/privacy/
 No account or setup is needed. If the field is filled in:
 
 ```
-Open any article, for example https://en.wikipedia.org/wiki/Speed_reading. Click the clench toolbar button or press Alt+Shift+R. Press Return for "Read now", then hold Space to read. Esc closes the reader. No sign-in is needed and the extension makes no network requests.
+Open any article, for example https://en.wikipedia.org/wiki/Speed_reading. Click the clench toolbar button or press Alt+Shift+R. Press Return for "Read now", then hold Space to read. Esc closes the reader. A PDF works the same way, for example https://arxiv.org/pdf/1706.03762. No sign-in is needed, and the extension talks to no server: its only request is for the PDF in the tab, to the site the tab is on.
 ```

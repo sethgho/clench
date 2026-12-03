@@ -1,6 +1,6 @@
 {
   "name": "@clench/reader-web",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The clench reader for browsers: a self-contained view that mounts into any element.",
   "private": true,
   "type": "module",
