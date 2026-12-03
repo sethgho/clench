@@ -1,6 +1,6 @@
 {
   "name": "@clench/host",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Host-agnostic pieces shared by clench's readers: the playback clock, input types, bounded fetching, formatting and the wording of summaries.",
   "private": true,
   "type": "module",
