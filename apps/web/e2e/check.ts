@@ -308,7 +308,7 @@ async function landing(browser: Browser, site: string): Promise<void> {
     assert(downloads === "https://github.com/sethgho/clench/releases/latest", String(downloads))
   })
 
-  await check("landing: every host is listed with one way to get it, and the stores that are not open yet say so without a link", async () => {
+  await check("landing: every host is listed with one way to get it, and the Chrome entry is the store's badge linked to the listing", async () => {
     const host = (name: string) => page.locator(".host", { has: page.getByRole("heading", { name, exact: true }) })
     const names = await page.locator(".host h3").allInnerTexts()
     assert(names.join(", ").toLowerCase() === "terminal, web, chrome, iphone, mac", names.join(", "))
@@ -318,9 +318,11 @@ async function landing(browser: Browser, site: string): Promise<void> {
       const beta = await host(name).getByRole("link", { name: "Join the beta" }).getAttribute("href")
       assert(/^https:\/\/testflight\.apple\.com\/join\/\w+$/.test(String(beta)), `${name}: ${String(beta)}`)
     }
-    const chrome = host("Chrome")
-    assert(/Chrome Web Store\s*Coming soon/i.test(await chrome.locator(".get").innerText()), await chrome.locator(".get").innerText())
-    assert((await chrome.getByRole("link").count()) === 0, "the Chrome entry has a link before the extension is published")
+    const badge = host("Chrome").getByRole("link", { name: "Available in the Chrome Web Store" })
+    const listing = await badge.getAttribute("href")
+    assert(/^https:\/\/chromewebstore\.google\.com\/detail\/clench\/[a-p]{32}$/.test(String(listing)), String(listing))
+    const drawn = await badge.locator("img").evaluate((img: HTMLImageElement) => ({ loaded: img.complete && img.naturalWidth > 0, ratio: img.naturalWidth / img.naturalHeight, shown: img.getBoundingClientRect().width / img.getBoundingClientRect().height }))
+    assert(drawn.loaded && Math.abs(drawn.ratio - drawn.shown) < 0.02, JSON.stringify(drawn))
   })
 
   await check("landing: link previews get a 1200 × 630 picture at an absolute address, and it is served", async () => {
